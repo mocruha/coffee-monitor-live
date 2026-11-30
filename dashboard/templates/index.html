@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+
+{% if status.vazio %}
+<p class="info">Nenhuma coleta registrada ainda. A coleta roda na VPS, 1x/dia às 20h (horário de Brasília).</p>
+{% elif status.ok %}
+<p class="status">Última coleta: {{ status.quando }} (horário de Brasília) — status <strong>ok</strong>. Coleta diária às 20h (VPS).</p>
+{% else %}
+<p class="status erro">Última coleta: {{ status.quando }} — status <strong>{{ status.status }}</strong>.{% if status.mensagem %} {{ status.mensagem }}{% endif %} Coleta diária às 20h (VPS).</p>
+{% endif %}
+
+<div class="kpis">
+  {% for k in kpis %}
+  <div class="kpi" data-kpi="{{ k.id }}"{% if k.ajuda %} title="{{ k.ajuda }}"{% endif %}>
+    <span class="kpi-label">{{ k.rotulo }}</span>
+    <span class="kpi-valor {{ 'queda' if '▼' in k.valor else ('alta' if '▲' in k.valor else '') }}">{{ k.valor }}</span>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grade">
+<aside>
+  <form id="filtros" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
+        hx-trigger="change, keyup changed delay:300ms" onsubmit="return false">
+    <h2>Filtros</h2>
+    <label>Buscar por nome
+      <input type="text" name="busca" placeholder="ex.: orfeu, zaro, nanolote">
+    </label>
+    <fieldset>
+      <legend>Marca</legend>
+      <div class="opcoes">
+        {% for m in controles.marcas %}
+        <label><input type="checkbox" name="marca" value="{{ m }}"> {{ m }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Peso</legend>
+      <div class="opcoes">
+        {% for valor, rotulo in controles.pesos %}
+        <label><input type="checkbox" name="peso" value="{{ valor }}"> {{ rotulo }}</label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Faixa de preço (R$)</legend>
+      <div class="faixa-linha">
+        <input type="number" name="preco_min" step="any" placeholder="{{ controles.limites.preco.0 if controles.limites.preco else 'mín' }}">
+        <span>–</span>
+        <input type="number" name="preco_max" step="any" placeholder="{{ controles.limites.preco.1 if controles.limites.preco else 'máx' }}">
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Faixa de R$/kg</legend>
+      <div class="faixa-linha">
+        <input type="number" name="kg_min" step="any" placeholder="{{ controles.limites.kg.0 if controles.limites.kg else 'mín' }}">
+        <span>–</span>
+        <input type="number" name="kg_max" step="any" placeholder="{{ controles.limites.kg.1 if controles.limites.kg else 'máx' }}">
+      </div>
+      <p class="caption">Produtos sem peso cadastrado continuam na lista (R$/kg não calculável).</p>
+    </fieldset>
+    <label><input type="checkbox" name="promo" value="1"> Somente promoções</label>
+  </form>
+</aside>
+<main>
+  <h2>Visão geral</h2>
+  <section class="cards-visao">
+    {% for c in cards %}
+    <div class="card">
+      <h3>{{ c.titulo }}</h3>
+      {% for item in c.itens %}
+      <p{% if c.erro %} class="erro"{% endif %}>{{ item }}</p>
+      {% endfor %}
+      {% if c.mais %}<p class="caption">+ {{ c.mais }} outro(s) — veja a seção <strong>Tabela</strong>.</p>{% endif %}
+      {% if c.vazio %}<p class="caption">{{ c.vazio }}</p>{% endif %}
+      {% if c.nota %}<p class="caption">{{ c.nota }}</p>{% endif %}
+    </div>
+    {% endfor %}
+  </section>
+  {{ tabela }}
+  {{ evolucao }}
+</main>
+</div>
+{% endblock %}

@@ -1,28 +1,31 @@
-"""Testes de renderização do painel (AppTest), separados dos testes de dados.
+"""Testes do painel web (Flask), separados dos testes de camada de dados.
 
-Aqui só entram regressões que **só aparecem na tela**: um `st.slider` com limites
-iguais derrubava o script inteiro e as abas sumiam sem mensagem de erro no banco.
+Regressões portadas do app Streamlit (o `AppTest` não existe mais): preço
+único não pode derrubar a página; extremo sem variação não pode virar
+"0,00%" falso. Mais a mecânica nova: fragmentos `/tabela` e `/evolucao` via
+query string, filtros, produto sem peso, `/health` e plotly.js servido local.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
-from pathlib import Path
 
 import pandas as pd
 import pytest
 from sqlalchemy.orm import Session
-from streamlit.testing.v1 import AppTest
 
 from dashboard import dados
 from scrapers import persistencia
 
-APP = str(Path(__file__).resolve().parent.parent / "dashboard" / "app.py")
-
 
 @pytest.fixture
 def banco(engine, cards):
-    """Duas coletas, para a variação existir (senão a tabela fica com '—')."""
+    """Duas coletas, para a variação existir (senão a tabela fica com '—').
+
+    Só um preço muda (cai 20%): alta não existe, e é exatamente isso que o
+    teste dos KPIs de extremo precisa para provar que "—" substitui o "0,00%".
+    """
     primeira = datetime(2026, 10, 13, 8, 0, tzinfo=timezone.utc)
     segunda = datetime(2026, 10, 13, 20, 0, tzinfo=timezone.utc)
     with Session(engine) as sessao:
@@ -37,7 +40,7 @@ def banco(engine, cards):
 
 
 def _historico_fake(dias: int = 5) -> pd.DataFrame:
-    """Histórico mínimo para a aba de evolução renderizar sem tocar no banco."""
+    """Histórico mínimo para a evolução renderizar sem tocar no banco."""
     base = pd.Timestamp("2026-10-13 20:00", tz="UTC")
     datas = [base - pd.Timedelta(days=i) for i in range(dias)]
     return pd.DataFrame({
@@ -49,43 +52,118 @@ def _historico_fake(dias: int = 5) -> pd.DataFrame:
     })
 
 
-def _rodar_app(monkeypatch, produtos: pd.DataFrame, coletas: pd.DataFrame) -> AppTest:
-    """Roda o app com dados injetados (sem tocar no Neon)."""
+def _client(monkeypatch, produtos: pd.DataFrame, coletas: pd.DataFrame):
+    """Client Flask com os carregadores injetados (sem tocar no banco)."""
     historico = _historico_fake()
     monkeypatch.setattr(dados, "carregar_produtos", lambda *a, **k: produtos)
     monkeypatch.setattr(dados, "carregar_coletas", lambda *a, **k: coletas)
     monkeypatch.setattr(dados, "carregar_historico", lambda *a, **k: historico)
-    import streamlit as st
+    from dashboard.app import app
 
-    st.cache_data.clear()  # o app embrulha as duas funções em @st.cache_data
-    return AppTest.from_file(APP, default_timeout=60).run()
+    app.config["TESTING"] = True
+    return app.test_client()
 
 
-def test_slider_com_limite_unico_nao_derruba_a_pagina(banco, monkeypatch):
-    """A-3: com todos os preços iguais, `min_value == max_value` estourava o slider
-    e a página inteira sumia (só sobrava o traceback)."""
+def _kpi_valor(pagina: str, kpi: str) -> str:
+    trecho = pagina.split(f'data-kpi="{kpi}"')[1].split("data-kpi=")[0]
+    return re.search(r'kpi-valor[^>]*>([^<]*)<', trecho).group(1)
+
+
+def test_preco_unico_nao_derruba_a_pagina(banco, monkeypatch):
+    """Porte do slider degenerado: min == max desliga a faixa, não a página."""
     produtos = dados.carregar_produtos(banco).copy()
     produtos["preco"] = 82.0
     produtos["preco_por_kg"] = 328.0
     coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
 
-    app = _rodar_app(monkeypatch, produtos, coletas)
-
-    assert not app.exception, [e.value for e in app.exception]
-    assert app.sidebar.caption, "a faixa única deveria virar caption, não slider"
-    assert any("82,00" in c.value for c in app.sidebar.caption)
-    assert len(app.tabs) == 3, "as abas precisam continuar de pé"
+    assert cliente.get("/").status_code == 200
+    r = cliente.get("/tabela?preco_min=82&preco_max=82")
+    assert r.status_code == 200
+    # 1 cabeçalho + os 51 produtos: a faixa de valor único não filtrou nada
+    assert r.text.count("<tr") == 52
+    assert "51 de 51 ativos" in r.text
 
 
 def test_metricas_mostram_queda_e_alta(banco, monkeypatch):
-    """B-3: 'maior queda' e 'maior alta' convivem, e nenhuma vira '0,00%' falsa."""
+    """Maior queda com seta; maior alta inexistente não pode virar "0,00%".
+
+    O fixture tem queda e produtos inalterados (variação 0,00%): a alta vira "—".
+    """
     produtos = dados.carregar_produtos(banco)
     coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
 
-    app = _rodar_app(monkeypatch, produtos, coletas)
+    assert _kpi_valor(pagina, "maior_queda").startswith("▼")
+    assert _kpi_valor(pagina, "maior_queda") == "▼ -20,00%"
+    # o fixture tem queda e produtos inalterados (variação 0,00%): alta vira "—"
+    assert _kpi_valor(pagina, "maior_alta") == "—"
 
-    assert not app.exception, [e.value for e in app.exception]
-    rotulos = {m.label: m.value for m in app.metric}
-    assert rotulos["Maior queda"].startswith("▼")
-    assert rotulos.get("Maior alta", "—") == "—" or rotulos["Maior alta"].startswith("▲")
-    assert rotulos["Maior queda"] != "0,00%"
+
+def test_filtro_promocao(banco, monkeypatch):
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    assert int((produtos["ativo"] & produtos["em_promocao"]).sum()) == 2, \
+        "o snapshot real tem 2 promoções — se isso mudou, ajuste a expectativa"
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get("/tabela?promo=1")
+    assert r.status_code == 200
+    assert r.text.count("<tr") == 3  # cabeçalho + 2 promocionais
+    assert "2 de 51 ativos" in r.text
+
+
+def test_evolucao_granularidade_semana(banco, monkeypatch):
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    pid = int(produtos["produto_id"].iloc[0])
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get(f"/evolucao?produto_id={pid}&granularidade=Semana")
+    assert r.status_code == 200
+    assert 'id="grafico-evolucao"' in r.text
+    assert "Plotly.newPlot" in r.text
+
+
+def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
+    produtos = dados.carregar_produtos(banco).copy()
+    pid = int(produtos["produto_id"].iloc[0])
+    produtos.loc[produtos["produto_id"] == pid, ["peso_g", "preco_por_kg"]] = None
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get(f"/evolucao?produto_id={pid}&metrica=kg")
+    assert r.status_code == 200
+    assert "só o preço do pacote" in r.text
+    assert 'value="kg"' not in r.text  # a opção nem existe sem peso
+    assert 'id="grafico-evolucao"' in r.text  # metrica=kg caiu no pacote
+
+
+def test_busca_e_texto_literal(banco, monkeypatch):
+    """'(' é busca literal, não regex: não pode derrubar o fragmento."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    vazio = cliente.get("/tabela", query_string={"busca": "("})
+    assert vazio.status_code == 200
+    assert "Nenhum produto no filtro atual." in vazio.text
+    assert vazio.text.count("<tr") == 1  # só o cabeçalho
+
+    alvo = produtos["nome"].iloc[0].split()[0]
+    r = cliente.get("/tabela", query_string={"busca": alvo})
+    assert r.status_code == 200
+    assert r.text.count("<tr") >= 2  # cabeçalho + pelo menos o próprio
+
+
+def test_health_e_plotly_local():
+    from dashboard.app import app
+
+    cliente = app.test_client()
+    assert cliente.get("/health").text == "ok"
+    r = cliente.get("/static/plotly.min.js")
+    assert r.status_code == 200
+    assert r.mimetype == "application/javascript"
+    assert r.headers["Cache-Control"].startswith("public, max-age=86400")
+    assert len(r.get_data()) > 100_000
