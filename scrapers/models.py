@@ -1,11 +1,11 @@
-"""Modelo de dados (SQLAlchemy 2.x) sobre SQLite (Postgres só na migração).
+"""Modelo de dados (SQLAlchemy 2.x) sobre SQLite.
 
 Diferenças em relação ao schema original do AGENTS.md (§6), aprovadas na revisão:
 - `produtos.ativo` + `produtos.ultima_visao`: produto que sai da listagem fica
   inativo, sai da tabela principal e mantém todo o histórico de preços.
 - `coletas`: uma linha por execução, para auditar falhas e coletas vazias.
-- Datas em UTC (`TIMESTAMP WITH TIME ZONE` no Postgres; no SQLite, texto
-  naive-UTC). O painel converte para America/Sao_Paulo na exibição.
+- Datas em UTC (texto naive-UTC no SQLite; lidas de volta com `utc=True`).
+  O painel converte para America/Sao_Paulo na exibição.
 
 `preco_por_kg` NÃO é coluna de banco: é calculado no dashboard (preco / peso_g * 1000).
 
