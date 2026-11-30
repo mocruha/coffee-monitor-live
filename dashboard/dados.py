@@ -1,13 +1,13 @@
 """Camada de dados do dashboard.
 
 Regra: aqui é **somente leitura**. O painel nunca escreve no banco — quem
-escreve é o scraper (`python -m scrapers.santa_luzia`). Como o Neon não oferece
-um modo `ro` por conexão simples, a garantia é de política: nenhuma função
-deste módulo emite comandos de escrita (há um teste que varre este arquivo por
-isso: `tests/test_dashboard_dados.py::test_dashboard_nao_escreve`).
+escreve é o scraper (`python -m scrapers.santa_luzia`). A garantia é de
+política: nenhuma função deste módulo emite comandos de escrita (há um teste
+que varre este arquivo por isso:
+`tests/test_dashboard_dados.py::test_dashboard_nao_escreve`).
 
-A connection string vem de `st.secrets["DATABASE_URL"]` (Streamlit Community
-Cloud) com fallback para a variável de ambiente (execução local).
+A connection string vem da variável de ambiente `DATABASE_URL`, resolvida por
+`scrapers/base.py` (SQLite em produção).
 
 A variação é calculada com o `LAG` dentro de uma CTE sobre o histórico completo e
 só depois filtrada para o snapshot mais recente. Se o filtro viesse antes do
@@ -17,7 +17,6 @@ só depois filtrada para o snapshot mais recente. Se o filtro viesse antes do
 
 from __future__ import annotations
 
-import os
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -81,26 +80,9 @@ LIMIT :limite
 """
 
 
-def resolver_url() -> str:
-    """DATABASE_URL via `st.secrets` (Streamlit) ou variável de ambiente."""
-    try:
-        import streamlit as st
-
-        if "DATABASE_URL" in st.secrets:
-            return base.normalizar_url(st.secrets["DATABASE_URL"])
-    except Exception:  # fora do runtime do Streamlit / secrets ausentes
-        pass
-    if not os.environ.get("DATABASE_URL"):
-        raise base.ConfiguracaoAusente(
-            "DATABASE_URL não definida. No Streamlit Cloud, configure em Secrets "
-            "(veja .streamlit/secrets.toml.example); localmente, use .env."
-        )
-    return base.database_url()
-
-
 def criar_engine(url: str | None = None) -> Engine:
     """Engine de leitura (mesma fonte única de conexão do scraper)."""
-    return base.criar_engine(url or resolver_url())
+    return base.criar_engine(url)
 
 
 def _localizar(serie: pd.Series) -> pd.Series:
@@ -113,15 +95,6 @@ def formatar_brl(valor: float | None) -> str:
     if valor is None or pd.isna(valor):
         return "—"
     return "R$ " + f"{valor:,.2f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
-
-
-def formatar_brl_md(valor: float | None) -> str:
-    """Igual a `formatar_brl`, mas com o `$` escapado para uso em `st.markdown`.
-
-    Sem o escape o Streamlit trata "R$ 112,00" como fórmula LaTeX: o cifrão
-    desaparece e o negrito em volta quebra.
-    """
-    return formatar_brl(valor).replace("$", "\\$")
 
 
 def formatar_pct(valor: float | None) -> str:
