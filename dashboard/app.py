@@ -39,9 +39,6 @@ app.jinja_env.filters["peso"] = dados.formatar_peso
 # no runtime nem blob de 4,8 MB no git. Computado uma vez no import.
 PLOTLY_JS = plotly.offline.get_plotlyjs()
 
-VERDE_QUEDA = "#1a7f37"
-VERMELHO_ALTA = "#c62828"
-
 ORDEM_COLUNAS = {"Variação": "variacao_pct", "Preço": "preco", "R$/kg": "preco_por_kg",
                  "Peso": "peso_g", "Nome": "nome"}
 GRANULARIDADES = ("Dia", "Semana", "Mês")
@@ -422,12 +419,15 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
     agregado = dados.agregar_periodo(historico, gran)
     coluna = "preco" if metrica == "pacote" else "preco_kg"
     rotulo = "Preço do pacote" if metrica == "pacote" else "Preço por quilo"
-    figura = px.line(agregado, x="periodo", y=coluna, markers=True,
+    figura = px.line(agregado, x="periodo", y=coluna, markers=True, template="plotly_dark",
                      labels={"periodo": "Data (horário de Brasília)", coluna: rotulo})
     figura.update_xaxes(tickformat="%d/%m/%Y", hoverformat="%d/%m/%Y")
     # altura explícita: o div padrão do to_html é height:100%, que estoura o
     # layout quando o htmx troca o fragmento fora de um contêiner dimensionado.
-    figura.update_layout(margin=dict(t=10), height=420)
+    # Fundo transparente e fonte igual ao painel — o tema é escuro fixo (base.html).
+    figura.update_layout(margin=dict(t=10), height=420,
+                         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                         font_color="#e7e5e4")
     ctx["grafico"] = Markup(figura.to_html(full_html=False, include_plotlyjs=False,
                                            div_id="grafico-evolucao"))
     return ctx
