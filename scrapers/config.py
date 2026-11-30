@@ -10,8 +10,9 @@ Fatos verificados na fonte em 13/10/2026 (ver AGENTS.md §11):
   o "De" riscado (listPrice).
 - robots.txt libera a categoria e as páginas de produto.
 
-Persistência: o banco é o Neon (PostgreSQL). A connection string NÃO fica aqui —
-vem de `DATABASE_URL` e é resolvida em `scrapers/base.py` (AGENTS.md §2 e §6).
+Persistência: o banco é SQLite na VPS (`~/.local/share/coffee-monitor/coffee.db`).
+A connection string NÃO fica aqui — vem de `DATABASE_URL` e é resolvida em
+`scrapers/base.py` (AGENTS.md §2 e §6).
 """
 
 from __future__ import annotations
@@ -26,8 +27,9 @@ RAIZ = Path(__file__).resolve().parent.parent
 def _carregar_env(caminho: Path) -> None:
     """Carrega um .env simples (CHAVE=VALOR) sem trazer dependência extra.
 
-    É só conveniência de desenvolvimento: em produção (GitHub Actions) as
-    variáveis vêm do ambiente. `setdefault` garante que o ambiente real vence.
+    É só conveniência de desenvolvimento: em produção (VPS) as
+    variáveis vêm do `EnvironmentFile` das units systemd. `setdefault` garante
+    que o ambiente real vence.
     """
     if not caminho.exists():
         return
@@ -41,7 +43,7 @@ def _carregar_env(caminho: Path) -> None:
 
 _carregar_env(RAIZ / ".env")
 
-# Log em arquivo é opcional: no Actions o log útil é o stdout. Se CAFE_LOG
+# Log em arquivo é opcional: em produção o log útil é o stdout (journal). Se CAFE_LOG
 # estiver definido, também grava em arquivo (útil rodando localmente).
 LOG_PATH = Path(os.environ["CAFE_LOG"]) if os.getenv("CAFE_LOG") else None
 

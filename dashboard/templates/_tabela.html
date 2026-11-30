@@ -1,0 +1,56 @@
+<section id="tabela" class="painel">
+  <h2>Tabela</h2>
+  <div class="painel-topo">
+    <span class="contador">{{ n }} de {{ m }} ativos</span>
+    <span class="contador">ordenar por</span>
+    <span id="ordenacao">
+      <select name="ordenar" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
+              hx-include="#filtros, #ordenacao">
+        {% for t in ["Variação", "Preço", "R$/kg", "Peso", "Nome"] %}
+        <option value="{{ t }}"{{ ' selected' if t == ordenar }}>{{ t }}</option>
+        {% endfor %}
+      </select>
+      <span class="segmentado">
+        {% for d, r in [("asc", "Asc"), ("desc", "Desc")] %}
+        <label><input type="radio" name="direcao" value="{{ d }}"{{ ' checked' if d == direcao }}
+          hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML" hx-include="#filtros, #ordenacao"> {{ r }}</label>
+        {% endfor %}
+      </span>
+    </span>
+  </div>
+  <div class="envolve">
+  <table>
+    <thead>
+      <tr>
+        {% for c in cabecalhos %}
+        <th{% if c.ativa %} class="ativa"{% endif %}{% if c.ajuda %} title="{{ c.ajuda }}"{% endif %}>
+          {%- if c.url %}<a href="{{ c.url }}" hx-get="{{ c.url }}" hx-target="#tabela" hx-swap="outerHTML">{{ c.titulo }}{{ c.seta }}</a>{% else %}{{ c.titulo }}{% endif -%}
+        </th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for l in linhas %}
+      <tr>
+        <td class="produto">{{ l.nome }}</td>
+        <td>{{ l.marca }}</td>
+        <td>{{ l.peso }}</td>
+        <td>{{ l.preco }}</td>
+        <td>{{ l.anterior }}</td>
+        <td class="{{ l.classe }}">{{ l.variacao }}</td>
+        <td>{{ l.piso }}</td>
+        <td>{{ l.kg }}</td>
+        <td>{{ l.promo }}</td>
+        <td>{{ l.coleta }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if not linhas %}
+  <p class="info">Nenhum produto no filtro atual.</p>
+  {% endif %}
+  {% if lacuna %}
+  <p class="caption">{{ lacuna }}</p>
+  {% endif %}
+</section>

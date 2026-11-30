@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block corpo %}
+<h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+<div class="painel">
+  <p class="erro">{{ mensagem }}</p>
+  {% if detalhe %}<p class="caption">{{ detalhe }}</p>{% endif %}
+</div>
+{% endblock %}

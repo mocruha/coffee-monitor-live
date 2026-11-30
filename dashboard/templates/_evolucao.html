@@ -1,0 +1,46 @@
+<section id="evolucao" class="painel"{% if oob|default(false) %} hx-swap-oob="outerHTML"{% endif %}>
+  <h2>Evolução de preço</h2>
+  <p class="caption">Usa a <strong>última coleta de cada dia</strong> (no histórico antigo, a das 20h); o ponto é o preço médio do período escolhido.</p>
+  {% if vazio %}
+  <p class="info">{{ vazio }}</p>
+  {% else %}
+  <div id="evolucao-controles" class="controles">
+    <label>Produto
+      <select name="produto_id" hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML"
+              hx-include="#filtros, #evolucao-controles">
+        {% for pid, rotulo in opcoes %}
+        <option value="{{ pid }}"{{ ' selected' if pid == escolhido }}>{{ rotulo }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div>
+      <span class="caption">Agrupamento</span>
+      <span class="segmentado">
+        {% for g in ["Dia", "Semana", "Mês"] %}
+        <label><input type="radio" name="granularidade" value="{{ g }}"{{ ' checked' if g == granularidade }}
+          hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML" hx-include="#filtros, #evolucao-controles"> {{ g }}</label>
+        {% endfor %}
+      </span>
+    </div>
+    <div>
+      <span class="caption">Métrica</span>
+      <span class="segmentado">
+        <label><input type="radio" name="metrica" value="pacote"{{ ' checked' if metrica == 'pacote' }}
+          hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML" hx-include="#filtros, #evolucao-controles"> Preço do pacote</label>
+        {% if not sem_peso %}
+        <label><input type="radio" name="metrica" value="kg"{{ ' checked' if metrica == 'kg' }}
+          hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML" hx-include="#filtros, #evolucao-controles"> Preço por quilo</label>
+        {% endif %}
+      </span>
+    </div>
+  </div>
+  {% if sem_peso %}
+  <p class="caption">Produto sem peso cadastrado — só o preço do pacote pode ser mostrado.</p>
+  {% endif %}
+  {% if info %}
+  <p class="info">{{ info }}</p>
+  {% else %}
+  {{ grafico }}
+  {% endif %}
+  {% endif %}
+</section>

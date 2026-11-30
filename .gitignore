@@ -2,8 +2,6 @@
 .venv/
 .env
 
-# Segredos — NUNCA versionar
-.streamlit/secrets.toml
 
 # Dados locais (logs, diagnósticos, bancos de teste)
 data/*.log

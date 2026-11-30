@@ -126,8 +126,6 @@ def test_chaves_usadas_no_app_existem_no_resumo(banco):
 def test_formatar_brl():
     assert dados.formatar_brl(1234.5) == "R$ 1.234,50"
     assert dados.formatar_brl(None) == "—"
-    # o `$` precisa sair escapado para o markdown do Streamlit não virar LaTeX
-    assert dados.formatar_brl_md(112.0) == "R\\$ 112,00"
 
 
 def test_formatar_pct_tem_seta():
