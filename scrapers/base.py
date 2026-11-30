@@ -31,7 +31,7 @@ class ConfiguracaoAusente(RuntimeError):
 
 
 def normalizar_url(url: str | None) -> str:
-    """Normaliza a connection string para o SQLAlchemy/psycopg, com TLS no Neon.
+    """Normaliza a connection string para o SQLAlchemy/psycopg, com TLS em host remoto.
 
     - `postgres://` e `postgresql://` viram `postgresql+psycopg://`;
     - hosts remotos ganham `sslmode=require` se ainda não tiverem;

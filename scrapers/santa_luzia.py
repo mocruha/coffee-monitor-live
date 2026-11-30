@@ -1,4 +1,4 @@
-"""Coleta completa dos cafés em grãos e persistência no Neon (PostgreSQL).
+"""Coleta completa dos cafés em grãos e persistência no banco (SQLite em produção).
 
 Fluxo (AGENTS.md §7.2):
 
@@ -6,9 +6,10 @@ Fluxo (AGENTS.md §7.2):
 2. aplica a **guarda de sanidade** — se o resultado vier suspeito, aborta SEM gravar;
 3. grava um snapshot por produto (`precos`) e um resumo da execução (`coletas`).
 
-Datas são gravadas em UTC com fuso; a conversão para America/Sao_Paulo é do dashboard.
+Datas são gravadas em UTC (no SQLite, texto naive-UTC; lidas de volta com
+`utc=True`); a conversão para America/Sao_Paulo é do dashboard.
 
-A exclusão mútua entre execuções é o `concurrency` do workflow do GitHub Actions
+A exclusão mútua entre execuções é a unit `oneshot` do timer systemd
 (AGENTS.md §7.3) — não há lock em arquivo.
 
 Uso:
@@ -141,7 +142,7 @@ def executar(url: str | None = None, paginas_max: int = config.MAX_PAGINAS,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Coleta os cafés em grãos da Casa Santa Luzia e grava no Neon (PostgreSQL)."
+        description="Coleta os cafés em grãos da Casa Santa Luzia e grava no banco."
     )
     parser.add_argument("--url", default=None,
                         help="connection string alternativa (padrão: DATABASE_URL)")

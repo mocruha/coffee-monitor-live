@@ -18,22 +18,26 @@ Construir e manter um sistema de monitoramento de preços e modelos de **cafés 
 
 ## 2. Stack Tecnológica
 
-Três serviços independentes acoplados **apenas pelo banco PostgreSQL (Neon)**.
-Dependências e versões: `requirements.txt` / `requirements-dev.txt`.
+Tudo roda numa única VPS, com os componentes acoplados **apenas pelo banco
+SQLite** (§6). Dependências e versões: `requirements.txt` / `requirements-dev.txt`.
 
-- Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **GitHub Actions** (cron), sem estado local.
-- Persistência: **Neon (PostgreSQL)**, **psycopg 3** + **SQLAlchemy 2.x**. `DATABASE_URL` é segredo, nunca no código (§7.5).
-- Dashboard: **Streamlit + Plotly** na Community Cloud, público, sem login, **somente leitura**, cache de 1 h.
-- **Playwright não é dependência do runtime** — só existe no workflow `keepalive.yml`. Sem Airflow, sem APScheduler.
-- Testes offline em SQLite; o CI roda a mesma suíte contra PostgreSQL.
+- Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **systemd user timer na VPS** (20h), sem estado local além do banco.
+- Persistência: **SQLite** (`~/.local/share/coffee-monitor/coffee.db`), **SQLAlchemy 2.x** sobre o `sqlite3` da stdlib. Concorrência por PRAGMA `journal_mode=WAL` + `busy_timeout` (`scrapers/base.py`). `DATABASE_URL` é segredo, nunca no código (§7.5).
+- Dashboard: **Flask + waitress + htmx + Plotly** em `127.0.0.1:8401`, público, sem login, **somente leitura**, sem cache (cada request relê o banco). Entrada externa: túnel **Cloudflare** → **Caddy** em `127.0.0.1:8080` (TLS na borda; nenhuma porta aberta na VPS).
+- `psycopg` **não é dependência de runtime** — só existe em `requirements-dev.txt`, para a leitura única do antigo Neon em `scripts/migrar_neon_sqlite.py`. Sem Streamlit, sem Airflow, sem APScheduler, sem Playwright.
+- Testes offline em SQLite (arquivo temporário por teste); o CI (`testes.yml`) roda a mesma suíte.
 
 ---
 
 ## 3. Arquitetura do Sistema
 
-Scraper (Actions) **escreve** no Neon; dashboard (Streamlit Cloud) **lê**. Nada mais persiste. Diagrama e responsabilidades: `README.md` §Arquitetura.
+O scraper (timer) **escreve** no SQLite; o painel Flask **lê**. Nada mais
+persiste. Os dois processos compartilham o arquivo — daí os PRAGMAs do §2.
+Entrada externa: Cloudflare → túnel `cloudflared` → Caddy (roteia por Host
+header) → painel. Diagrama e responsabilidades: `README.md` §Arquitetura.
 
-- Exclusão mútua entre execuções: `concurrency` do workflow (§7.3) — não há lock em arquivo.
+- Exclusão mútua entre execuções: a unit `oneshot` não inicia uma segunda
+  instância enquanto a anterior roda (§7.3) — não há lock em arquivo.
 - Idempotência: URL única do produto (§4.3).
 
 ---
@@ -92,11 +96,17 @@ Não sobreposição de execuções: `concurrency` do workflow (§7.3).
 
 ---
 
-## 6. Modelo de Dados (Neon / PostgreSQL)
+## 6. Modelo de Dados (SQLite)
 
-Schema autoritativo: `scrapers/models.py` (SQLAlchemy), criado de forma idempotente por `models.criar_schema` na primeira execução. Tabelas: `produtos`, `precos`, `coletas` (auditoria de cada execução).
+Banco: `~/.local/share/coffee-monitor/coffee.db` na VPS. Schema autoritativo:
+`scrapers/models.py` (SQLAlchemy), criado de forma idempotente por
+`models.criar_schema` na primeira execução. Tabelas: `produtos`, `precos`,
+`coletas` (auditoria de cada execução).
 
-- Datas em **UTC com fuso**; conversão para `America/Sao_Paulo` **apenas na exibição** do dashboard.
+- Datas gravadas em **UTC** (no SQLite chegam como texto naive-UTC;
+  `pd.to_datetime(..., utc=True)` as lê de volta como UTC — não converter na
+  gravação nem na migração). Conversão para `America/Sao_Paulo` **apenas na
+  exibição** do dashboard.
 - `preco_por_kg` **não é coluna**: calcula-se `preco / peso_g * 1000` no dashboard.
 - **Variação (LAG):** calcule o `LAG` numa CTE sobre o histórico completo e só depois filtre o snapshot mais recente — filtrar antes devolve `NULL` em toda a coluna de variação, sem erro. Padrão: `dashboard/dados.py::CONSULTA_ATUAL`; regressão: `tests/test_dashboard_dados.py::test_carregar_produtos_traz_variacao`.
 
@@ -110,15 +120,10 @@ Schema autoritativo: `scrapers/models.py` (SQLAlchemy), criado de forma idempote
 coffee-monitor-live/
 ├── .github/
 │   └── workflows/
-│       ├── scraper.yml           # coleta 1x/dia + dispatch manual
-│       ├── testes.yml            # pytest com service container PostgreSQL
-│       └── keepalive.yml         # visita o app 8x/dia (hibernação de 12h)
-├── .streamlit/
-│   ├── secrets.toml              # NUNCA vai para o Git (no .gitignore)
-│   └── secrets.toml.example      # placeholders, vai para o Git
+│       └── testes.yml            # pytest em SQLite (sem service container)
 ├── scrapers/
 │   ├── __init__.py
-│   ├── base.py                   # conexão com o Neon (única fonte de DATABASE_URL)
+│   ├── base.py                   # conexão com o banco (única fonte de DATABASE_URL; PRAGMAs SQLite)
 │   ├── config.py                 # alvo, limites do §5, marcas conhecidas
 │   ├── fetch.py                  # cliente HTTPX + robots.txt + delay + backoff
 │   ├── extractors.py             # parsing dos cards (§4)
@@ -127,23 +132,26 @@ coffee-monitor-live/
 │   └── santa_luzia.py            # entry point: coleta e grava  (python -m scrapers.santa_luzia)
 ├── dashboard/
 │   ├── __init__.py
-│   ├── app.py                    # entry point do Streamlit
-│   └── dados.py                  # consultas de leitura
+│   ├── app.py                    # entry point do painel Flask (python -m dashboard.app)
+│   ├── dados.py                  # consultas de leitura
+│   ├── templates/                # base, index, _tabela, _evolucao, aviso
+│   └── static/                   # htmx.min.js (plotly.js vem do pacote, por rota)
 ├── scripts/
 │   ├── validar_parser.py         # diagnóstico ao vivo, sem gravar
-│   └── keepalive.py              # acorda/visita o app no Streamlit Cloud (Playwright)
+│   └── migrar_neon_sqlite.py     # cópia única Neon→SQLite (idempotente por recusa)
 ├── tests/
-│   ├── conftest.py               # engine por teste (SQLite local / Postgres no CI)
+│   ├── conftest.py               # engine SQLite temporário por teste
 │   ├── test_extractors.py        # parsing e regressão de layout
 │   ├── test_persistencia.py      # gravação, guarda de sanidade, auditoria
 │   ├── test_dashboard_dados.py   # variação (LAG), somente leitura, resumo
+│   ├── test_dashboard_app.py     # painel Flask via test_client()
 │   ├── test_santa_luzia.py       # integração offline do entry point
 │   └── fixtures/                 # 8 páginas reais + snapshot dos 51 produtos
 ├── docs/                         # revisão do dashboard, plano de melhorias, imagens
 ├── .env.example
 ├── .gitignore
-├── requirements.txt              # runtime (scraper + dashboard)
-├── requirements-dev.txt          # pytest
+├── requirements.txt              # runtime (scraper + painel)
+├── requirements-dev.txt          # pytest + psycopg (só para a migração)
 ├── pytest.ini
 ├── README.md
 └── AGENTS.md
@@ -155,31 +163,36 @@ coffee-monitor-live/
 - Persistência (`scrapers/persistencia.py`): produto novo é inserido; existente é atualizado (`ultima_visao`, `ativo=TRUE`); produto ausente da coleta vira `ativo=FALSE` e sai da tabela principal, **mantendo o histórico**. `precos` recebe **uma linha por produto por execução**, sempre.
 - **Guarda de sanidade**: aborta **sem snapshot** se a coleta vier abaixo de `GUARDA_MIN_PRODUTOS`, com queda acima de `GUARDA_QUEDA_MAX` vs. coleta anterior, ou acima de `GUARDA_MAX_SEM_PRECO` de cards sem preço (valores em `config.py`). Impede mudança de layout de envenenar o histórico.
 
-### 7.3 Agendamento — GitHub Actions
+### 7.3 Agendamento — systemd user timer (VPS)
 
-Coleta **1x/dia às 20h** de Brasília = cron `"0 23 * * *"` UTC em `.github/workflows/scraper.yml` → `python -m scrapers.santa_luzia` (+ `workflow_dispatch` manual).
+Coleta **1x/dia às 20h** de Brasília: `coffee-monitor-coleta.timer`
+(`OnCalendar=*-*-* 20:00:00 America/Sao_Paulo`, `Persistent=true`) dispara
+`coffee-monitor-coleta.service` (`Type=oneshot`,
+`python -m scrapers.santa_luzia`). Disparo manual:
+`systemctl --user start coffee-monitor-coleta.service`.
 
-- **Não sobreposição:** `concurrency: group: coleta-cafes-santa-luzia`, `cancel-in-progress: false` — execução nova espera a anterior. Substitui o lock em arquivo da versão SQLite.
-- **Segredos:** `DATABASE_URL` e `CAFE_CONTATO` em `Settings > Secrets and variables > Actions`.
-- Runner efêmero, sem estado local; log útil no stdout da run.
+- **Não sobreposição:** a unit `oneshot` não inicia uma segunda instância
+  enquanto a anterior roda — substitui o `concurrency` do workflow antigo.
+- **Segredos:** `EnvironmentFile=%h/.config/coffee-monitor/env` (0600) nas
+  units de coleta e painel (`DATABASE_URL`, `CAFE_CONTATO`).
+- Log: `journalctl --user -u coffee-monitor-coleta`.
 
 ### 7.4 Dashboard
 
 - **Somente leitura** por política; `tests/test_dashboard_dados.py::test_dashboard_nao_escreve` varre `dashboard/dados.py` por comandos de escrita.
-- KPIs e cards da home olham o **catálogo inteiro**; a sidebar filtra **apenas Tabela e Evolução**.
+- **Sem cache de consulta**: cada request relê o SQLite (local, ~34 ms medidos). Os filtros vivem na query string; `/tabela` e `/evolucao` são fragmentos htmx endereçáveis, e a página completa funciona sem JavaScript.
+- KPIs e cards da home olham o **catálogo inteiro**; os filtros laterais atingem **apenas Tabela e Evolução**.
 - "Novidade" = **primeira aparição** (`MIN(precos.data_coleta)`), nunca `produtos.criado_em` (numa migração todos nascem no mesmo dia).
 - Produto **sem peso continua visível** (R$/kg em branco): valor desconhecido nunca é "fora da faixa". `dados.formatar_peso` é o único formatador de peso (evita `nang`).
 - Evolução: **um produto por vez**, rótulo único via `dados.opcoes_produto` (há homônimos), histórico pelo `produto_id`, **última coleta de cada dia** (`dados.ultima_por_dia`), agregação pela média (`dados.agregar_periodo`).
-- Layout, filtros e colunas: `README.md` §Dashboard e `dashboard/app.py`.
+- Layout, filtros e colunas: `README.md` §Painel e `dashboard/app.py`.
 
 ### 7.5 Regras de Segurança (obrigatórias)
 
-1. **NUNCA** escrever strings de conexão, tokens ou senhas diretamente no código. Sempre ler de variáveis de ambiente ou `st.secrets`.
-2. No código Python:
-   - `os.environ["DATABASE_URL"]` para scripts rodando no GitHub Actions (centralizado em `scrapers/base.py`).
-   - `st.secrets["DATABASE_URL"]` para código rodando no Streamlit (centralizado em `dashboard/dados.py`).
-3. `.streamlit/secrets.toml` deve estar no `.gitignore`. O `secrets.toml.example` (com placeholders) **vai** para o Git.
-4. Nos workflows do GitHub Actions, usar `${{ secrets.NOME_DO_SEGREDO }}` para injetar credenciais.
+1. **NUNCA** escrever strings de conexão, tokens ou senhas diretamente no código. Sempre ler de variáveis de ambiente.
+2. Em Python, `DATABASE_URL` vem de `os.environ`, centralizada em `scrapers/base.py` — scraper e painel passam por `base.criar_engine`; não existe mais `st.secrets`.
+3. Na VPS, as credenciais ficam em `~/.config/coffee-monitor/env` (0600, fora do repo), injetadas por `EnvironmentFile` nas units systemd. Nunca em `argv`.
+4. O único workflow restante (`testes.yml`) não usa segredo; os secrets de Actions do Neon/contato aposentar-se-ão com o fim da coleta no Actions.
 5. Nunca commitar `.env`, `.db`, `.sqlite` ou qualquer arquivo com credenciais.
 
 ---
@@ -193,7 +206,9 @@ Testes, coleta, diagnóstico e dashboard: `README.md` (§Rodando localmente, §O
 ## 9. Considerações e Riscos
 
 - **Mudanças de layout:** seletores CSS podem quebrar. Ao notar falha, rodar `.venv/bin/pytest` (regressão contra HTML real) e `.venv/bin/python scripts/validar_parser.py`.
-- **Como testar se o app responde:** `GET /` devolve `303` para `share.streamlit.io/-/auth/app` — é o bounce que emite a sessão anônima, não parede de login; `curl -I` isolado engana. Use `curl -sL -c /tmp/cj -b /tmp/cj -o /dev/null -w '%{http_code}'` (espera `200`) ou o health `/~/+/_stcore/health` (responde `ok` sem sessão — ver `scripts/keepalive.py`).
+- **Como testar se o painel responde:** `curl http://127.0.0.1:8401/health` → `ok` (loopback, direto no waitress); público: `curl -s https://coffee-monitor.mogus.fyi/health` → `ok` (túnel + Caddy). O Caddy responde `404` sem o Host header correto — é o roteamento por hostname, não falha.
+- **Como testar a coleta:** última linha de `coletas` (`status`, `itens_gravados`) e `journalctl --user -u coffee-monitor-coleta`.
+- **Concorrência SQLite:** painel (leituras) e timer (escrita) no mesmo arquivo só é seguro com WAL + `busy_timeout` — os PRAGMAs vivem em `scrapers/base.py::criar_engine`; não removê-los.
 
 ---
 
@@ -201,19 +216,21 @@ Testes, coleta, diagnóstico e dashboard: `README.md` (§Rodando localmente, §O
 
 Concluído:
 
-- [x] Arquitetura de 3 serviços (scraper, Neon, dashboard) com o modelo de dados da §6.
+- [x] Arquitetura de coleta + painel com o modelo de dados da §6 — desde
+      novembro/2026 tudo numa única VPS com SQLite (antes: Actions + Neon + Streamlit).
 - [x] Scraper completo: `scrapers/{base,config,fetch,extractors,models,persistencia,santa_luzia}.py`.
-- [x] Suíte de testes offline (SQLite) + 1 teste de rede opt-in; o CI roda a mesma suíte contra PostgreSQL.
-- [x] Banco no **Neon** (começando vazio) e secrets do repositório: `DATABASE_URL` e `CAFE_CONTATO`.
-- [x] Coleta diária no **GitHub Actions** (23h UTC = 20h BRT); CI de *Testes* verde na `main`.
-- [x] Painel publicado no **Streamlit Community Cloud** —
-      `https://coffee-monitor-live.streamlit.app/`, entrypoint `dashboard/app.py`, Python 3.12,
-      secret `DATABASE_URL` configurado no painel do app.
-- [x] `keepalive.yml`: visita o app 8x/dia para evitar a hibernação de 12h.
+- [x] Suíte de testes offline (SQLite por teste) + 1 teste de rede opt-in; o CI roda a mesma suíte.
+- [x] Painel web **Flask + htmx + Plotly** publicado em
+      `https://coffee-monitor.mogus.fyi/` (túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`).
+- [x] Migração do histórico Neon→SQLite (`scripts/migrar_neon_sqlite.py`).
+- [x] Coleta diária como `coffee-monitor-coleta.timer` (20h America/Sao_Paulo) na VPS.
 
 Em aberto:
 
-- [ ] Acompanhar algumas execuções de `gh run list --workflow=scraper.yml` e a tabela `coletas` para confirmar que a coleta diária segue estável.
+- [ ] Acompanhar as primeiras execuções do timer (`journalctl --user -u coffee-monitor-coleta`)
+      e a tabela `coletas` para confirmar a estabilidade da coleta diária na VPS.
+- [ ] Após confirmar o site novo no ar: desativar o app no Streamlit Community Cloud e
+      apagar o banco Neon (ações manuais do dono).
 - [ ] Triar os itens de melhoria em `docs/plano-melhorias-dashboard-outubro-2026.md`.
 
 ---

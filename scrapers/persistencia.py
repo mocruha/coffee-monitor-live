@@ -3,10 +3,9 @@
 Separado do entry point (`santa_luzia.py`) para que a lógica de gravação seja
 testável sem rede e reutilizável por qualquer coleta.
 
-Diferença em relação à versão SQLite: **não há lock em arquivo**. No GitHub
-Actions não existe filesystem compartilhado entre execuções; a exclusão mútua
-passa a ser o `concurrency` do workflow, e a URL única do produto garante a
-idempotência.
+**Não há lock em arquivo**: a exclusão mútua é a unit `oneshot` do systemd,
+que não inicia uma segunda instância enquanto a anterior roda (AGENTS.md §7.3),
+e a URL única do produto garante a idempotência.
 """
 
 from __future__ import annotations

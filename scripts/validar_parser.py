@@ -5,7 +5,7 @@ Baixa as páginas da categoria "Café em grãos" respeitando robots.txt, delay,
 teto de requisições, backoff de 429 e retry de 5xx, extrai os cards e imprime o
 resultado.
 
-Não grava nada no banco (nem local nem Neon): é diagnóstico. A gravação é
+Não grava nada no banco: é diagnóstico. A gravação é
 responsabilidade de `scrapers.santa_luzia`.
 
 Uso:

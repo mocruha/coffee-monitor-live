@@ -100,9 +100,8 @@ def formatar_brl(valor: float | None) -> str:
 def formatar_pct(valor: float | None) -> str:
     """Variação percentual com seta e vírgula decimal: -20.0 -> '▼ -20,00%'.
 
-    A seta dá o sinal visual que o `st.column_config` do Streamlit 1.65 não tem
-    (`format="delta"` não existe): numa tabela de 50+ linhas, "+3%" e "-3%" em
-    texto puro se confundem.
+    A seta é o sinal visual que texto puro não dá: numa tabela de 50+ linhas,
+    "+3%" e "-3%" se confundem.
     """
     if valor is None or pd.isna(valor):
         return "—"
