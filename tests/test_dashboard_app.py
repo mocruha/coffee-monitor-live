@@ -157,6 +157,17 @@ def test_busca_e_texto_literal(banco, monkeypatch):
     assert r.text.count("<tr") >= 2  # cabeçalho + pelo menos o próprio
 
 
+def test_banco_sem_schema_mostra_aviso_nao_traceback(tmp_path, monkeypatch):
+    """Arquivo SQLite novo (sem tabelas): página com mensagem curta do driver."""
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'vazio.db'}")
+    from dashboard.app import app
+
+    pagina = app.test_client().get("/").text
+    assert "Não consegui ler o banco" in pagina
+    assert "no such table" in pagina
+    assert "sqlalche.me" not in pagina  # o dump do SQLAlchemy não vaza na tela
+
+
 def test_health_e_plotly_local():
     from dashboard.app import app
 

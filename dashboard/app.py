@@ -114,7 +114,10 @@ def _carregar():
         return None, None, (str(erro), "Na VPS, DATABASE_URL vem de "
                                        "~/.config/coffee-monitor/env; localmente, exporte a variável ou use .env.")
     except Exception as erro:  # noqa: BLE001 - painel fora do ar não pode ser página branca
-        return None, None, (f"Não consegui ler o banco: {erro}", "")
+        # str(erro) no SQLAlchemy repete a query inteira e um link de docs; o
+        # erro do driver ("no such table: produtos") é a informação útil.
+        detalhe = getattr(erro, "orig", None) or erro
+        return None, None, (f"Não consegui ler o banco: {detalhe}", "")
     return produtos, coletas, None
 
 
