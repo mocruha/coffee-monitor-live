@@ -24,7 +24,7 @@ SQLite** (§6). Dependências e versões: `requirements.txt` / `requirements-dev
 - Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **systemd user timer na VPS** (20h), sem estado local além do banco.
 - Persistência: **SQLite** (`~/.local/share/coffee-monitor/coffee.db`), **SQLAlchemy 2.x** sobre o `sqlite3` da stdlib. Concorrência por PRAGMA `journal_mode=WAL` + `busy_timeout` (`scrapers/base.py`). `DATABASE_URL` é segredo, nunca no código (§7.5).
 - Dashboard: **Flask + waitress + htmx + Plotly** em `127.0.0.1:8401`, público, sem login, **somente leitura**, sem cache (cada request relê o banco). Entrada externa: túnel **Cloudflare** → **Caddy** em `127.0.0.1:8080` (TLS na borda; nenhuma porta aberta na VPS).
-- `psycopg` **não é dependência de runtime** — só existe em `requirements-dev.txt`, para a leitura única do antigo Neon em `scripts/migrar_neon_sqlite.py`. Sem Streamlit, sem Airflow, sem APScheduler, sem Playwright.
+- Sem psycopg, sem Postgres no repo: a migração do histórico Neon→SQLite foi executada em 30/11/2026 e a fonte apagada (o script vive no Git, não mais no working tree). Sem Streamlit, sem Airflow, sem APScheduler, sem Playwright.
 - Testes offline em SQLite (arquivo temporário por teste); o CI (`testes.yml`) roda a mesma suíte.
 
 ---
@@ -137,8 +137,7 @@ coffee-monitor-live/
 │   ├── templates/                # base, index, _tabela, _evolucao, aviso
 │   └── static/                   # htmx.min.js (plotly.js vem do pacote, por rota)
 ├── scripts/
-│   ├── validar_parser.py         # diagnóstico ao vivo, sem gravar
-│   └── migrar_neon_sqlite.py     # cópia única Neon→SQLite (idempotente por recusa)
+│   └── validar_parser.py         # diagnóstico ao vivo, sem gravar
 ├── tests/
 │   ├── conftest.py               # engine SQLite temporário por teste
 │   ├── test_extractors.py        # parsing e regressão de layout
@@ -151,7 +150,7 @@ coffee-monitor-live/
 ├── .env.example
 ├── .gitignore
 ├── requirements.txt              # runtime (scraper + painel)
-├── requirements-dev.txt          # pytest + psycopg (só para a migração)
+├── requirements-dev.txt          # pytest
 ├── pytest.ini
 ├── README.md
 └── AGENTS.md
@@ -192,7 +191,7 @@ Coleta **1x/dia às 20h** de Brasília: `coffee-monitor-coleta.timer`
 1. **NUNCA** escrever strings de conexão, tokens ou senhas diretamente no código. Sempre ler de variáveis de ambiente.
 2. Em Python, `DATABASE_URL` vem de `os.environ`, centralizada em `scrapers/base.py` — scraper e painel passam por `base.criar_engine`; não existe mais `st.secrets`.
 3. Na VPS, as credenciais ficam em `~/.config/coffee-monitor/env` (0600, fora do repo), injetadas por `EnvironmentFile` nas units systemd. Nunca em `argv`.
-4. O único workflow restante (`testes.yml`) não usa segredo; os secrets de Actions do Neon/contato aposentar-se-ão com o fim da coleta no Actions.
+4. O único workflow restante (`testes.yml`) não usa segredo; os secrets de Actions (Neon, contato) foram aposentados com o fim da coleta lá e o apagamento do Neon.
 5. Nunca commitar `.env`, `.db`, `.sqlite` ou qualquer arquivo com credenciais.
 
 ---
@@ -222,15 +221,14 @@ Concluído:
 - [x] Suíte de testes offline (SQLite por teste) + 1 teste de rede opt-in; o CI roda a mesma suíte.
 - [x] Painel web **Flask + htmx + Plotly** publicado em
       `https://coffee-monitor.mogus.fyi/` (túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`).
-- [x] Migração do histórico Neon→SQLite (`scripts/migrar_neon_sqlite.py`).
+- [x] Migração do histórico Neon→SQLite (executada em 30/11/2026: 92 produtos, 2.714 preços, 54 coletas).
 - [x] Coleta diária como `coffee-monitor-coleta.timer` (20h America/Sao_Paulo) na VPS.
+- [x] Streamlit Community Cloud desativado e Neon apagado (30/11/2026) — sem rollback externo; a rede de segurança passa a ser o próprio arquivo na VPS (sem backup, decisão vigente do dono).
 
 Em aberto:
 
 - [ ] Acompanhar as primeiras execuções do timer (`journalctl --user -u coffee-monitor-coleta`)
       e a tabela `coletas` para confirmar a estabilidade da coleta diária na VPS.
-- [ ] Após confirmar o site novo no ar: desativar o app no Streamlit Community Cloud e
-      apagar o banco Neon (ações manuais do dono).
 - [ ] Triar os itens de melhoria em `docs/plano-melhorias-dashboard-outubro-2026.md`.
 
 ---

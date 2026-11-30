@@ -67,13 +67,6 @@ CAFE_LIVE=1 .venv/bin/pytest -k ao_vivo                          # contra o site
 .venv/bin/python -m dashboard.app
 ```
 
-**Migração Neon→SQLite** (rode uma vez; requer `psycopg`, que está em `requirements-dev.txt`):
-
-```bash
-DATABASE_URL=<url-do-neon> .venv/bin/python scripts/migrar_neon_sqlite.py \
-    --destino sqlite:////caminho/coffee.db
-```
-
 ## Configuração
 
 | Chave | Onde é lida | Onde fica |
@@ -102,7 +95,6 @@ dashboard/
   static/           htmx.min.js (plotly.js vem do pacote instalado, por rota)
 scripts/
   validar_parser.py diagnóstico ao vivo, sem gravar
-  migrar_neon_sqlite.py cópia única Neon→SQLite (idempotente por recusa)
 tests/              suíte offline; fixtures/ = 8 páginas reais (7 com produtos + a vazia)
 docs/               revisão do dashboard, plano de melhorias e pendências
 .github/workflows/
