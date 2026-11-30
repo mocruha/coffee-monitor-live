@@ -11,25 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
-    # A mesma suíte que roda em SQLite localmente roda aqui contra um Postgres
-    # real, para valer o dialeto do Neon (AGENTS.md §6 e §7).
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: coffee
-          POSTGRES_PASSWORD: coffee
-          POSTGRES_DB: coffee_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    env:
-      TEST_DATABASE_URL: postgresql+psycopg://coffee:coffee@localhost:5432/coffee_test
+    # A suíte roda em SQLite temporário por teste — o mesmo dialeto do runtime
+    # na VPS (scrapers/base.py). Sem service container.
 
     steps:
       - uses: actions/checkout@v7

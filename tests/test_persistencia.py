@@ -1,11 +1,10 @@
 """Testes de persistência e da guarda de sanidade.
 
 Tudo roda offline: as páginas vêm de `tests/fixtures/` e o banco é o fixture
-`engine` (SQLite temporário por padrão; Postgres quando `TEST_DATABASE_URL`
-está definida — ver `tests/conftest.py`).
+`engine` (SQLite temporário por teste — ver `tests/conftest.py`).
 
 A antiga cobertura do lock em arquivo foi removida junto com o próprio lock:
-no GitHub Actions a exclusão mútua é o `concurrency` do workflow (AGENTS.md §7.3).
+em produção a exclusão mútua é a unit `oneshot` do systemd (AGENTS.md §7.3).
 """
 
 from __future__ import annotations

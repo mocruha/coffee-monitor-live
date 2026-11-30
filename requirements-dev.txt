@@ -1,3 +1,6 @@
-# Dependências de desenvolvimento/teste (a suíte roda em SQLite por padrão).
+# Dependências de desenvolvimento/teste (a suíte roda em SQLite).
 -r requirements.txt
 pytest==9.1.1
+
+# Só para scripts/migrar_neon_sqlite.py (leitura única do Neon); o runtime é SQLite puro.
+psycopg[binary]==3.3.6
