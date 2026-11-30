@@ -105,6 +105,23 @@ def _filtros(args) -> dict:
 # Carga de dados
 # ---------------------------------------------------------------------------
 
+def _detalhe_erro(erro: BaseException) -> str:
+    """Desce a cadeia de exceções até o erro do driver.
+
+    `str` do wrapper do pandas despeja a query inteira e um link de docs na
+    tela; o que serve ao usuário é o erro do sqlite3 ("no such table: produtos").
+    """
+    atual: BaseException | None = erro
+    visto: set[int] = set()
+    while atual is not None and id(atual) not in visto:
+        visto.add(id(atual))
+        orig = getattr(atual, "orig", None)
+        if orig is not None:
+            return str(orig)
+        atual = atual.__cause__ or atual.__context__
+    return str(erro).splitlines()[0]
+
+
 def _carregar():
     """(produtos, coletas, erro) — falha de banco vira mensagem, nunca traceback."""
     try:
@@ -114,10 +131,7 @@ def _carregar():
         return None, None, (str(erro), "Na VPS, DATABASE_URL vem de "
                                        "~/.config/coffee-monitor/env; localmente, exporte a variável ou use .env.")
     except Exception as erro:  # noqa: BLE001 - painel fora do ar não pode ser página branca
-        # str(erro) no SQLAlchemy repete a query inteira e um link de docs; o
-        # erro do driver ("no such table: produtos") é a informação útil.
-        detalhe = getattr(erro, "orig", None) or erro
-        return None, None, (f"Não consegui ler o banco: {detalhe}", "")
+        return None, None, (f"Não consegui ler o banco: {_detalhe_erro(erro)}", "")
     return produtos, coletas, None
 
 
