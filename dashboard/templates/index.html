@@ -15,6 +15,7 @@
   <div class="kpi" data-kpi="{{ k.id }}"{% if k.ajuda %} title="{{ k.ajuda }}"{% endif %}>
     <span class="kpi-label">{{ k.rotulo }}</span>
     <span class="kpi-valor {{ 'queda' if '▼' in k.valor else ('alta' if '▲' in k.valor else '') }}">{{ k.valor }}</span>
+    {% if k.nome %}<span class="kpi-nome">{{ k.nome }}</span>{% endif %}
   </div>
   {% endfor %}
 </div>
@@ -70,11 +71,12 @@
     <div class="card">
       <h3>{{ c.titulo }}</h3>
       {% for item in c.itens %}
-      <p{% if c.erro %} class="erro"{% endif %}>{{ item }}</p>
+      <p class="item-card"><a href="{{ item.url }}" target="_blank" rel="noopener" class="item-nome">{{ item.nome }}</a>
+        <span class="item-destaque">{{ item.destaque }}</span>
+        <span class="item-detalhe">{{ item.detalhe }}</span></p>
       {% endfor %}
       {% if c.mais %}<p class="caption">+ {{ c.mais }} outro(s) — veja a seção <strong>Tabela</strong>.</p>{% endif %}
       {% if c.vazio %}<p class="caption">{{ c.vazio }}</p>{% endif %}
-      {% if c.nota %}<p class="caption">{{ c.nota }}</p>{% endif %}
     </div>
     {% endfor %}
   </section>

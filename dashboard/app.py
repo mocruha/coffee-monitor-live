@@ -180,11 +180,11 @@ def _extremo(extremo: tuple[str, float] | None, sinal: int, vazio: str) -> dict:
     "0,00%" fingiria uma medição real; é o motivo de este bloco existir.
     """
     if extremo is None:
-        return {"valor": "—", "ajuda": "Precisa de pelo menos duas coletas"}
+        return {"valor": "—", "ajuda": "Precisa de pelo menos duas coletas", "nome": ""}
     nome, variacao = extremo
     if (sinal < 0 and variacao < 0) or (sinal > 0 and variacao > 0):
-        return {"valor": dados.formatar_pct(variacao), "ajuda": nome}
-    return {"valor": "—", "ajuda": vazio}
+        return {"valor": dados.formatar_pct(variacao), "ajuda": nome, "nome": nome}
+    return {"valor": "—", "ajuda": vazio, "nome": ""}
 
 
 def _kpis(resumo: dict) -> list[dict]:
@@ -205,81 +205,84 @@ def _kpis(resumo: dict) -> list[dict]:
     ]
 
 
-def _card(titulo: str, linhas: list[str], vazio: str, limite: int = 5) -> dict:
-    """Um bloco da visão geral: título, até `limite` linhas e aviso quando vazio.
+def _card(titulo: str, itens: list[dict], vazio: str, limite: int = 5) -> dict:
+    """Um bloco da visão geral: título, até `limite` itens acionáveis e aviso quando vazio.
 
-    O corte importa: num catálogo recém-migrado o card de novidades casaria com
-    os 51 produtos e empurraria o resto da página para fora da tela.
+    Cada item é `{"url", "nome", "destaque", "detalhe"}` — o nome vira link da
+    loja no template. O corte importa: num catálogo recém-migrado o card de
+    novidades casaria com os 51 produtos e empurraria o resto da página para
+    fora da tela.
     """
     return {
         "titulo": titulo,
-        "itens": [Markup(linha) for linha in linhas[:limite]],
-        "mais": max(0, len(linhas) - limite),
-        "vazio": vazio if not linhas else "",
+        "itens": itens[:limite],
+        "mais": max(0, len(itens) - limite),
+        "vazio": vazio if not itens else "",
     }
 
 
-def _linhas_variacoes(df: pd.DataFrame) -> list[str]:
+def _item_base(l) -> dict:
+    """Url + nome com peso, iguais nos três tipos de item de card."""
+    return {"url": l["url"], "nome": f'{l["nome"]} ({dados.formatar_peso(l["peso_g"])})'}
+
+
+def _itens_variacoes(df: pd.DataFrame) -> list[dict]:
     return [
-        f'<span class="{_classe_variacao(l["variacao_pct"])}">{esc(dados.formatar_pct(l["variacao_pct"]))}</span>'
-        f' · {esc(l["nome"])} ({esc(dados.formatar_peso(l["peso_g"]))}) — '
-        f'{esc(dados.formatar_brl(l["preco_anterior"]))} → {esc(dados.formatar_brl(l["preco"]))}'
+        {**_item_base(l),
+         "destaque": Markup(f'<span class="{_classe_variacao(l["variacao_pct"])}">'
+                            f'{esc(dados.formatar_pct(l["variacao_pct"]))}</span>'),
+         "detalhe": Markup(f'{esc(dados.formatar_brl(l["preco_anterior"]))} → '
+                           f'<strong>{esc(dados.formatar_brl(l["preco"]))}</strong>')}
         for _, l in df.iterrows()
     ]
 
 
-def _linhas_piso(df: pd.DataFrame) -> list[str]:
-    linhas = []
+def _itens_piso(df: pd.DataFrame) -> list[dict]:
+    itens = []
     for _, l in df.iterrows():
         desvio = l["pct_sobre_piso"]
         # 0% significa "está no menor preço já registrado": dizer "0,00% acima" é estranho
-        situacao = ("no <strong>piso histórico</strong>" if pd.isna(desvio) or abs(desvio) < 0.005
-                    else f"<strong>{esc(dados.formatar_pct(desvio))}</strong> acima do piso")
-        linhas.append(f"{situacao} · {esc(l['nome'])} ({esc(dados.formatar_peso(l['peso_g']))}) — "
-                      f"{esc(dados.formatar_brl(l['preco']))}")
-    return linhas
+        destaque = (Markup('no <strong>piso histórico</strong>')
+                    if pd.isna(desvio) or abs(desvio) < 0.005
+                    else Markup(f'<strong>{esc(dados.formatar_pct(desvio))}</strong> acima do piso'))
+        itens.append({**_item_base(l), "destaque": destaque,
+                      "detalhe": Markup(esc(dados.formatar_brl(l["preco"])))})
+    return itens
 
 
-def _cards_visao(produtos: pd.DataFrame, coletas: pd.DataFrame, resumo: dict) -> list[dict]:
-    """Os seis cards globais (catálogo inteiro, não filtrados)."""
+def _cards_visao(produtos: pd.DataFrame) -> list[dict]:
+    """Os cinco cards globais (catálogo inteiro, não filtrados).
+
+    O antigo card "Última coleta" saiu: duplicava a barra de status e o log
+    journalctl migrou para o rodapé (base.html).
+    """
     blocos = dados.cards(produtos)
     promocoes = [
-        f"<strong>{esc(l['nome'])}</strong> — de {esc(dados.formatar_brl(l['preco_original']))} por "
-        f"{esc(dados.formatar_brl(l['preco']))} "
-        f"({100 * (1 - l['preco'] / l['preco_original']):.0f}% off) · "
-        f"{esc(dados.formatar_brl(l['preco_por_kg']))}/kg"
+        {**_item_base(l),
+         "destaque": Markup(f'<span class="badge-promo">'
+                            f'{100 * (1 - l["preco"] / l["preco_original"]):.0f}% off</span>'),
+         "detalhe": Markup(f'de {esc(dados.formatar_brl(l["preco_original"]))} por '
+                           f'<strong>{esc(dados.formatar_brl(l["preco"]))}</strong> · '
+                           f'{esc(dados.formatar_brl(l["preco_por_kg"]))}/kg')}
         for _, l in blocos["promocoes"].iterrows()
     ]
     novidades = [
-        f"<strong>{esc(l['nome'])}</strong> ({esc(dados.formatar_peso(l['peso_g']))}) — "
-        f"{esc(dados.formatar_brl(l['preco']))} · apareceu em {l['primeira_visao']:%d/%m/%Y}"
+        {**_item_base(l),
+         "destaque": Markup(f'<strong>{esc(dados.formatar_brl(l["preco"]))}</strong>'),
+         "detalhe": Markup(f'apareceu em {l["primeira_visao"]:%d/%m/%Y}')}
         for _, l in blocos["novidades"].iterrows()
     ]
-    if coletas.empty:
-        coleta_texto, coleta_vazio, coleta_erro = "", "Nenhuma coleta registrada ainda.", False
-    elif resumo["ultimo_status"] == "ok":
-        coleta_texto = (f"Status <strong>ok</strong> · {resumo['dias_ok_7d']} "
-                        "dos últimos 7 dias coletados.")
-        coleta_vazio, coleta_erro = "", False
-    else:
-        coleta_texto = (f"Status <strong>{esc(resumo['ultimo_status'])}</strong> — veja o log do timer: "
-                        "`journalctl --user -u coffee-monitor-coleta`.")
-        coleta_vazio, coleta_erro = "", True
-    coleta_card = {"titulo": "Última coleta", "itens": [Markup(coleta_texto)] if coleta_texto else [],
-                   "mais": 0, "vazio": coleta_vazio, "erro": coleta_erro,
-                   "nota": "O painel relê o banco a cada recarga." if coleta_texto and not coleta_erro else ""}
     return [
-        _card("Maiores quedas", _linhas_variacoes(blocos["quedas"]),
+        _card("Maiores quedas", _itens_variacoes(blocos["quedas"]),
               "Nenhuma queda entre as duas últimas coletas."),
-        _card("Maiores altas", _linhas_variacoes(blocos["altas"]),
+        _card("Maiores altas", _itens_variacoes(blocos["altas"]),
               "Nenhuma alta entre as duas últimas coletas."),
-        _card("Mais perto do piso", _linhas_piso(blocos["perto_piso"]),
+        _card("Mais perto do piso", _itens_piso(blocos["perto_piso"]),
               "Sem histórico suficiente para calcular o piso."),
         _card(f"Promoções ativas ({len(blocos['promocoes'])})", promocoes,
               "Nenhum produto com preço de lista acima do preço atual."),
         _card("Novidades (últimos 3 dias)", novidades,
               "Nenhum produto novo na listagem nos últimos 3 dias."),
-        coleta_card,
     ]
 
 
@@ -457,7 +460,7 @@ def index():
         "index.html",
         status=_status(coletas, resumo),
         kpis=_kpis(resumo),
-        cards=_cards_visao(produtos, coletas, resumo),
+        cards=_cards_visao(produtos),
         controles=_controles(ativos),
         tabela=Markup(render_template("_tabela.html", **_contexto_tabela(filtrado, ativos, request.args))),
         evolucao=Markup(render_template("_evolucao.html",
