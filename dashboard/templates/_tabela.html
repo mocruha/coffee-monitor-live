@@ -32,7 +32,7 @@
     <tbody>
       {% for l in linhas %}
       <tr>
-        <td class="produto"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.nome }}</a></td>
+        <td class="produto"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.nome }}</a><button type="button" class="ver-evolucao" data-produto="{{ l.id }}" title="Ver evolução de preço" aria-label="Ver evolução de {{ l.nome }}">📈</button></td>
         <td>{{ l.marca }}</td>
         <td>{{ l.peso }}</td>
         <td>{{ l.preco }}</td>
@@ -55,4 +55,19 @@
   {% if lacuna %}
   <p class="caption">{{ lacuna }}</p>
   {% endif %}
+  {# o htmx reexecuta <script> no conteúdo trocado (allowScriptTags, default on):
+     o listener vai na seção (delegation), então sobrevive aos swaps de linha #}
+  <script>
+  (function () {
+    var sec = document.getElementById("tabela");
+    sec.addEventListener("click", function (ev) {
+      var b = ev.target.closest(".ver-evolucao");
+      if (!b) return;
+      var params = new URLSearchParams(new FormData(document.getElementById("filtros")));
+      params.set("produto_id", b.dataset.produto);
+      htmx.ajax("GET", "/evolucao?" + params.toString(), {target: "#evolucao", swap: "outerHTML"});
+      document.getElementById("evolucao").scrollIntoView({behavior: "smooth", block: "start"});
+    });
+  })();
+  </script>
 </section>

@@ -450,6 +450,17 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
 # Rotas
 # ---------------------------------------------------------------------------
 
+def _url_pagina(args) -> str:
+    """URL canônica da página completa com os args correntes.
+
+    O htmx 2 lê o header `HX-Push-Url` da resposta e atualiza a barra de
+    endereço: filtros, ordenação e produto entram no histórico do navegador e
+    sobrevivem ao F5 (o `index()` reparseia a query string e repopula o form).
+    """
+    par = args.to_dict(flat=False)
+    return "/?" + urlencode(par, doseq=True) if par else "/"
+
+
 @app.route("/")
 def index():
     produtos, coletas, erro = _carregar()
@@ -485,7 +496,9 @@ def tabela():
     corpo = render_template("_tabela.html", **_contexto_tabela(filtrado, ativos, request.args))
     evolucao = render_template("_evolucao.html",
                                **_contexto_evolucao(filtrado, request.args), oob=True)
-    return Markup(corpo) + Markup(evolucao)
+    resposta = app.make_response(Markup(corpo) + Markup(evolucao))
+    resposta.headers["HX-Push-Url"] = _url_pagina(request.args)
+    return resposta
 
 
 @app.route("/evolucao")
@@ -494,7 +507,10 @@ def evolucao():
     _ativos, filtrado, erro = _filtrar_seguro(request.args)
     if erro:
         return Markup(f'<section id="evolucao" class="painel"><p class="erro">{esc(erro)}</p></section>')
-    return render_template("_evolucao.html", **_contexto_evolucao(filtrado, request.args))
+    resposta = app.make_response(
+        render_template("_evolucao.html", **_contexto_evolucao(filtrado, request.args)))
+    resposta.headers["HX-Push-Url"] = _url_pagina(request.args)
+    return resposta
 
 
 @app.route("/health")

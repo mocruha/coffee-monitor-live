@@ -10,6 +10,10 @@
 /* Tema escuro fixo (não segue a preferência do sistema). Contrato de cor:
    queda=verde, alta=vermelho — variantes claras para ler sobre fundo escuro. */
 :root { color-scheme: dark; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
        color: #e7e5e4; background: #1c1917; }
@@ -49,7 +53,7 @@ main { min-width: 0; }
 .cards-visao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
 .card, .painel { background: #292524; border: 1px solid #44403c; border-radius: 14px; padding: 1.05rem 1.2rem;
                  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 20px -10px rgba(0, 0, 0, .4); }
-.painel { margin-bottom: 1.25rem; }
+.painel { margin-bottom: 1.25rem; scroll-margin-top: 1rem; }
 .card p, .painel p { font-size: .86rem; }
 .item-card { display: flex; flex-direction: column; gap: .1rem; padding: .45rem 0; border-bottom: 1px solid #362f2b; }
 .item-card:last-of-type { border-bottom: none; }
@@ -94,6 +98,9 @@ tbody tr:hover td.produto { background: #322d2a; }
 .sem-promo { color: #57534e; }
 /* 0,00% não é uma medição: some do primeiro plano para as variações reais saltarem */
 td.var-zero { color: #78716c; font-weight: 400; }
+.ver-evolucao { background: none; border: none; cursor: pointer; font-size: .8rem; opacity: .55;
+                padding: 0 .15rem; }
+tr:hover .ver-evolucao { opacity: 1; }
 .envolve { overflow: auto; max-height: 620px; }
 .controles { display: flex; flex-wrap: wrap; gap: .9rem; align-items: end; margin-bottom: .6rem; }
 .controles select { min-width: 220px; }
