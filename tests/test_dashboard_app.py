@@ -178,3 +178,80 @@ def test_health_e_plotly_local():
     assert r.mimetype == "application/javascript"
     assert r.headers["Cache-Control"].startswith("public, max-age=86400")
     assert len(r.get_data()) > 100_000
+
+
+# --- Polimento visual/UX (nov/2026): tabela escaneável, cards acionáveis,
+#     filtros com feedback, URL compartilhável ---
+
+def test_tabela_tem_link_da_loja_e_sem_coluna_coleta(banco, monkeypatch, cards):
+    """1ª coluna vira link da loja e gatilho de evolução; a data repetida sai."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get("/tabela")
+    assert r.status_code == 200
+    alvo = re.search(
+        r'<td class="produto"><a href="(https://www\.santaluzia\.com\.br/[^"]+)"'
+        r' target="_blank" rel="noopener">[^<]+</a>'
+        r'<button type="button" class="ver-evolucao" data-produto="\d+"', r.text)
+    assert alvo, "linha da tabela sem link da loja + botão de evolução"
+    assert alvo.group(1) in cards  # URL absoluta da chave do produto, sem rastreio
+    assert ">Coleta<" not in r.text  # a coluna saiu do cabeçalho
+    # o dado continua visível: caption com a coleta mais recente do conjunto
+    assert "Preços da coleta de " in r.text
+
+
+def test_kpi_extremo_mostra_nome_do_produto(banco, monkeypatch):
+    """Maior queda informa QUAL produto caiu — sem o nome o KPI é curiosidade."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
+
+    nome = produtos.loc[produtos["variacao_pct"].idxmin(), "nome"]
+    trecho = pagina.split('data-kpi="maior_queda"')[1].split("data-kpi=")[0]
+    assert f'class="kpi-nome">{nome}</span>' in trecho
+    # maior alta não existe no fixture → "—" sem nome órfão
+    trecho_alta = pagina.split('data-kpi="maior_alta"')[1].split("data-kpi=")[0]
+    assert "kpi-nome" not in trecho_alta
+
+
+def test_filtros_vindos_da_url_repopulam_o_form(banco, monkeypatch):
+    """F5/link compartilhado: o form mostra o que a query string aplica."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get("/", query_string={"marca": "Orfeu", "promo": "1", "busca": "café"})
+    assert r.status_code == 200
+    assert re.search(r'name="busca"[^>]+value="café"', r.text)
+    assert re.search(r'name="marca" value="Orfeu"\s+checked', r.text)
+    assert re.search(r'name="promo" value="1"\s+checked', r.text)
+
+
+def test_fragmento_sincroniza_url(banco, monkeypatch):
+    """HX-Push-Url no fragmento: filtro vira histórico navegável (htmx 2 lê o header)."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    assert cliente.get("/tabela?promo=1").headers["HX-Push-Url"] == "/?promo=1"
+    pid = int(produtos["produto_id"].iloc[0])
+    assert cliente.get(f"/evolucao?produto_id={pid}").headers["HX-Push-Url"] == f"/?produto_id={pid}"
+    # sem args, a URL canônica é a raiz (não "/?")
+    assert cliente.get("/tabela").headers["HX-Push-Url"] == "/"
+
+
+def test_card_de_promocao_tem_badge_e_link(banco, monkeypatch):
+    """Cards viram itens estruturados com link; o card "Última coleta" saiu."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
+
+    assert "Promoções ativas (2)" in pagina
+    assert re.search(r'<span class="badge-promo">\d+% off</span>', pagina)
+    assert re.search(r'<a href="https://www\.santaluzia\.com\.br/[^"]+" target="_blank" '
+                     r'rel="noopener" class="item-nome">', pagina)
+    assert "<h3>Última coleta</h3>" not in pagina
