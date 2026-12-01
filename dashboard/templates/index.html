@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block corpo %}
-<h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+<header class="topo">
+  <h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+  <p class="tagline">Monitor diário de preços · cafés em grãos · Casa Santa Luzia</p>
+</header>
 
 {% if status.vazio %}
 <p class="info">Nenhuma coleta registrada ainda. A coleta roda na VPS, 1x/dia às 20h (horário de Brasília).</p>
@@ -15,66 +18,78 @@
   <div class="kpi" data-kpi="{{ k.id }}"{% if k.ajuda %} title="{{ k.ajuda }}"{% endif %}>
     <span class="kpi-label">{{ k.rotulo }}</span>
     <span class="kpi-valor {{ 'queda' if '▼' in k.valor else ('alta' if '▲' in k.valor else '') }}">{{ k.valor }}</span>
+    {% if k.nome %}<span class="kpi-nome">{{ k.nome }}</span>{% endif %}
   </div>
   {% endfor %}
 </div>
 
 <div class="grade">
-<aside>
+<aside aria-label="Filtros">
   <form id="filtros" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
         hx-trigger="change, keyup changed delay:300ms" onsubmit="return false">
     <h2>Filtros</h2>
+    <span id="carregando" class="htmx-indicator caption" role="status">atualizando…</span>
     <label>Buscar por nome
-      <input type="text" name="busca" placeholder="ex.: orfeu, zaro, nanolote">
+      <input type="text" name="busca" placeholder="ex.: orfeu, zaro, nanolote"
+             value="{{ args.get('busca', '') }}">
     </label>
-    <fieldset>
-      <legend>Marca</legend>
+    <details class="filtro-grupo" open>
+      <summary>Marca <span class="caption">({{ controles.marcas|length }})</span></summary>
       <div class="opcoes">
-        {% for m in controles.marcas %}
-        <label><input type="checkbox" name="marca" value="{{ m }}"> {{ m }}</label>
+        {% for m, n in controles.marcas %}
+        <label><input type="checkbox" name="marca" value="{{ m }}"
+          {% if m in filtros_atuais.marcas %} checked{% endif %}> {{ m }} <span class="conta">({{ n }})</span></label>
         {% endfor %}
       </div>
-    </fieldset>
+    </details>
     <fieldset>
       <legend>Peso</legend>
       <div class="opcoes">
-        {% for valor, rotulo in controles.pesos %}
-        <label><input type="checkbox" name="peso" value="{{ valor }}"> {{ rotulo }}</label>
+        {% for valor, rotulo, n in controles.pesos %}
+        <label><input type="checkbox" name="peso" value="{{ valor }}"
+          {% if valor in filtros_atuais.pesos %} checked{% endif %}> {{ rotulo }} <span class="conta">({{ n }})</span></label>
         {% endfor %}
       </div>
     </fieldset>
     <fieldset>
       <legend>Faixa de preço (R$)</legend>
       <div class="faixa-linha">
-        <input type="number" name="preco_min" step="any" placeholder="{{ controles.limites.preco.0 if controles.limites.preco else 'mín' }}">
+        <input type="number" name="preco_min" step="any" placeholder="{{ controles.limites.preco.0 if controles.limites.preco else 'mín' }}"
+               value="{{ args.get('preco_min', '') }}">
         <span>–</span>
-        <input type="number" name="preco_max" step="any" placeholder="{{ controles.limites.preco.1 if controles.limites.preco else 'máx' }}">
+        <input type="number" name="preco_max" step="any" placeholder="{{ controles.limites.preco.1 if controles.limites.preco else 'máx' }}"
+               value="{{ args.get('preco_max', '') }}">
       </div>
     </fieldset>
     <fieldset>
       <legend>Faixa de R$/kg</legend>
       <div class="faixa-linha">
-        <input type="number" name="kg_min" step="any" placeholder="{{ controles.limites.kg.0 if controles.limites.kg else 'mín' }}">
+        <input type="number" name="kg_min" step="any" placeholder="{{ controles.limites.kg.0 if controles.limites.kg else 'mín' }}"
+               value="{{ args.get('kg_min', '') }}">
         <span>–</span>
-        <input type="number" name="kg_max" step="any" placeholder="{{ controles.limites.kg.1 if controles.limites.kg else 'máx' }}">
+        <input type="number" name="kg_max" step="any" placeholder="{{ controles.limites.kg.1 if controles.limites.kg else 'máx' }}"
+               value="{{ args.get('kg_max', '') }}">
       </div>
       <p class="caption">Produtos sem peso cadastrado continuam na lista (R$/kg não calculável).</p>
     </fieldset>
-    <label><input type="checkbox" name="promo" value="1"> Somente promoções</label>
+    <label><input type="checkbox" name="promo" value="1"
+      {% if filtros_atuais.so_promo %} checked{% endif %}> Somente promoções</label>
+    <button type="button" id="limpar-filtros" class="botao-secundario">Limpar filtros</button>
   </form>
 </aside>
-<main>
+<main aria-label="Resultados">
   <h2>Visão geral</h2>
   <section class="cards-visao">
     {% for c in cards %}
     <div class="card">
       <h3>{{ c.titulo }}</h3>
       {% for item in c.itens %}
-      <p{% if c.erro %} class="erro"{% endif %}>{{ item }}</p>
+      <p class="item-card"><a href="{{ item.url }}" target="_blank" rel="noopener" class="item-nome">{{ item.nome }}</a>
+        <span class="item-destaque">{{ item.destaque }}</span>
+        <span class="item-detalhe">{{ item.detalhe }}</span></p>
       {% endfor %}
       {% if c.mais %}<p class="caption">+ {{ c.mais }} outro(s) — veja a seção <strong>Tabela</strong>.</p>{% endif %}
       {% if c.vazio %}<p class="caption">{{ c.vazio }}</p>{% endif %}
-      {% if c.nota %}<p class="caption">{{ c.nota }}</p>{% endif %}
     </div>
     {% endfor %}
   </section>
@@ -82,4 +97,15 @@
   {{ evolucao }}
 </main>
 </div>
+<script>
+// Limpar precisa esvaziar os inputs ANTES do request: a repopulação grava
+// value/checked no HTML, então f.reset() restauraria os filtros da URL, não zero.
+document.getElementById("limpar-filtros").addEventListener("click", function () {
+  var f = document.getElementById("filtros");
+  f.querySelectorAll("input").forEach(function (i) {
+    if (i.type === "checkbox") i.checked = false; else i.value = "";
+  });
+  htmx.ajax("GET", "/tabela", {target: "#tabela", swap: "outerHTML"});
+});
+</script>
 {% endblock %}

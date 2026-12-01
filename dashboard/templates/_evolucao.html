@@ -6,7 +6,8 @@
   {% else %}
   <div id="evolucao-controles" class="controles">
     <label>Produto
-      <select name="produto_id" hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML"
+      <select name="produto_id" aria-label="Produto para o gráfico de evolução"
+              hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML"
               hx-include="#filtros, #evolucao-controles">
         {% for pid, rotulo in opcoes %}
         <option value="{{ pid }}"{{ ' selected' if pid == escolhido }}>{{ rotulo }}</option>
