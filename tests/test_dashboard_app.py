@@ -58,6 +58,8 @@ def _client(monkeypatch, produtos: pd.DataFrame, coletas: pd.DataFrame):
     monkeypatch.setattr(dados, "carregar_produtos", lambda *a, **k: produtos)
     monkeypatch.setattr(dados, "carregar_coletas", lambda *a, **k: coletas)
     monkeypatch.setattr(dados, "carregar_historico", lambda *a, **k: historico)
+    monkeypatch.setattr(dados, "dias_por_produto",
+                        lambda *a, **k: {int(p): 5 for p in produtos["produto_id"]})
     from dashboard.app import app
 
     app.config["TESTING"] = True
@@ -138,6 +140,35 @@ def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
     assert "só o preço do pacote" in r.text
     assert 'value="kg"' not in r.text  # a opção nem existe sem peso
     assert 'id="grafico-evolucao"' in r.text  # metrica=kg caiu no pacote
+
+
+def test_evolucao_sem_produto_mostra_selecione(banco, monkeypatch):
+    """Carga inicial: nada pré-selecionado, sem gráfico e sem aviso de coletas."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    for url in ("/", "/evolucao", "/evolucao?produto_id=999999"):
+        r = cliente.get(url)
+        secao = r.text.split('<section id="evolucao"')[1]
+        assert '<option value="" selected>Selecione</option>' in secao
+        assert "Selecione um produto para ver a evolução" in secao
+        assert "grafico-evolucao" not in secao
+        assert "Menos de duas coletas" not in secao
+
+
+def test_evolucao_esconde_cafe_sem_historico(banco, monkeypatch):
+    """Sem patch de dias: o fixture tem 1 dia BRT por produto -> ninguém plotável."""
+    monkeypatch.setenv("DATABASE_URL", str(banco.url))
+    from dashboard.app import app
+    app.config["TESTING"] = True
+    cliente = app.test_client()
+    pid = int(dados.carregar_produtos(banco)["produto_id"].iloc[0])
+    r = cliente.get(f"/evolucao?produto_id={pid}")
+    secao = r.text.split('<section id="evolucao"')[1]
+    assert f'<option value="{pid}"' not in secao
+    assert '<option value="" selected>Selecione</option>' in secao
+    assert "não aparecem na seleção" in secao
+    assert "grafico-evolucao" not in secao
 
 
 def test_busca_e_texto_literal(banco, monkeypatch):

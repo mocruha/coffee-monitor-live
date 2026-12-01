@@ -11,7 +11,7 @@ leitura) e que as chaves lidas pelo app existem no resumo.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -178,6 +178,18 @@ def test_ultima_por_dia_mantem_coleta_atrasada():
     h = dados.ultima_por_dia(_historico_brt())
     dia_14 = h[h["data_local"].dt.date == pd.Timestamp("2026-10-14").date()]
     assert dia_14["preco"].iloc[0] == 21.0, "a última coleta do dia (21h) deve sobreviver"
+
+
+def test_dias_por_produto_conta_dias_distintos(banco, cards):
+    dias = dados.dias_por_produto(banco)
+    assert len(dias) == 51
+    assert set(dias.values()) == {1}  # duas coletas no mesmo dia de Brasília
+    url = list(cards)[0]
+    with Session(banco) as sessao:
+        pid = sessao.query(models.Produto.id).filter_by(url=url).scalar()
+        persistencia.persistir(sessao, {url: cards[url]}, SEGUNDA + timedelta(days=1))
+        sessao.commit()
+    assert dados.dias_por_produto(banco)[pid] == 2
 
 
 def test_agregar_periodo_dia_usa_data_sem_hora():
