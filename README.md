@@ -92,7 +92,8 @@ dashboard/
 scripts/
   validar_parser.py diagnóstico ao vivo, sem gravar
 tests/              suíte offline; fixtures/ = 8 páginas reais (7 com produtos + a vazia)
-docs/               revisão do dashboard, plano de melhorias e pendências
+docs/               revisão do dashboard, plano de melhorias e pendências;
+                    remoção do texto operacional: docs/PLANO-remocao-texto-operacional.md
 .github/workflows/
   testes.yml        pytest (SQLite, sem service container)
 ```
