@@ -10,17 +10,13 @@ Especificação, modelo de dados e limites de requisição: [`AGENTS.md`](AGENTS
 
 ## Painel
 
-![Visão geral: KPIs no topo e cards de quedas, altas, piso, promoções, novidades e coleta](docs/img/dashboard-visao-geral.png)
+![Visão geral: KPIs no topo e cards de quedas, altas, piso, promoções e novidades](docs/img/dashboard-visao-geral.png)
 
 ![Tabela: filtros na lateral, variação com seta, acima do piso e R$/kg](docs/img/dashboard-tabela.png)
 
-![Evolução: preço do pacote ao longo de 21 dias, com granularidade dia/semana/mês](docs/img/dashboard-evolucao.png)
+![Evolução: preço do pacote ao longo de várias semanas, com granularidade dia/semana/mês](docs/img/dashboard-evolucao.png)
 
-> Capturas da versão Streamlit (layout antigo; o conteúdo é o mesmo portado ao
-> painel Flask). Geradas offline a partir das páginas reais de
-> `tests/fixtures/`; a série anterior ao último dia é sintética.
-
-- **Visão geral** (home): KPIs do catálogo e seis cards — maiores quedas, maiores altas, **mais perto do piso histórico**, promoções ativas, novidades e situação da última coleta.
+- **Visão geral** (home): KPIs do catálogo e cinco cards — maiores quedas, maiores altas, **mais perto do piso histórico**, promoções ativas e novidades; a situação da última coleta fica na barra de status.
 - **Tabela**: filtros por marca, peso, preço, R$/kg, promoção e busca por nome (htmx, sem recarregar a página); colunas de preço atual, preço anterior, variação (▲/▼ com cor), **"acima do piso"** e **R$/kg** — este último para comparar embalagens de 250 g com 1 kg sem se enganar.
 - **Evolução de preço**: série de um produto por vez, com granularidade dia/semana/mês e métrica pacote/quilo.
 - **Somente leitura**: o painel nunca escreve no banco; cada recarga relê o SQLite (sem cache).
