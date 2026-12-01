@@ -434,15 +434,31 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
     rotulo = "Preço do pacote" if metrica == "pacote" else "Preço por quilo"
     figura = px.line(agregado, x="periodo", y=coluna, markers=True, template="plotly_dark",
                      labels={"periodo": "Data (horário de Brasília)", coluna: rotulo})
-    figura.update_xaxes(tickformat="%d/%m/%Y", hoverformat="%d/%m/%Y")
+    # Linha âmbar da paleta do painel (não o azul default do Plotly). O hover vem
+    # de `customdata` formatado por `dados.formatar_brl` — o "%{y:,.2f}" nativo do
+    # Plotly sairia em en-US (ponto decimal) e sem o "R$ ".
+    agregado = agregado.assign(rotulo=[dados.formatar_brl(v) for v in agregado[coluna]])
+    figura.update_traces(line_color="#f5c07a", line_width=2.5,
+                         marker=dict(size=7, color="#f5c07a", line=dict(width=1, color="#1c1917")),
+                         customdata=agregado["rotulo"],
+                         hovertemplate="%{x|%d/%m/%Y}<br>%{customdata}<extra></extra>")
+    figura.update_xaxes(tickformat="%d/%m/%Y", hoverformat="%d/%m/%Y",
+                        gridcolor="rgba(168, 162, 158, .10)")
+    # preços de café não pedem centavos no eixo; zeroline ligada polui o fundo
+    figura.update_yaxes(tickprefix="R$ ", tickformat=",.0f",
+                        gridcolor="rgba(168, 162, 158, .15)", zeroline=False)
     # altura explícita: o div padrão do to_html é height:100%, que estoura o
     # layout quando o htmx troca o fragmento fora de um contêiner dimensionado.
     # Fundo transparente e fonte igual ao painel — o tema é escuro fixo (base.html).
     figura.update_layout(margin=dict(t=10), height=420,
                          paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                         font_color="#e7e5e4")
-    ctx["grafico"] = Markup(figura.to_html(full_html=False, include_plotlyjs=False,
-                                           div_id="grafico-evolucao"))
+                         font_color="#e7e5e4", showlegend=False, dragmode=False,
+                         hoverlabel=dict(bgcolor="#292524", bordercolor="#57534e",
+                                         font_color="#e7e5e4"))
+    ctx["grafico"] = Markup(figura.to_html(
+        full_html=False, include_plotlyjs=False, div_id="grafico-evolucao",
+        config={"displayModeBar": True, "displaylogo": False, "responsive": True,
+                "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]}))
     return ctx
 
 
