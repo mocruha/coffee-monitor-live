@@ -444,8 +444,12 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
                          hovertemplate="%{x|%d/%m/%Y}<br>%{customdata}<extra></extra>")
     figura.update_xaxes(tickformat="%d/%m/%Y", hoverformat="%d/%m/%Y",
                         gridcolor="rgba(168, 162, 158, .10)")
-    # preços de café não pedem centavos no eixo; zeroline ligada polui o fundo
-    figura.update_yaxes(tickprefix="R$ ", tickformat=",.0f",
+    # preços de café não pedem centavos no eixo; zeroline ligada polui o fundo.
+    # Série quase plana (dias sem mudança) precisa de centavos, senão os ticks
+    # inteiros se repetem ("R$ 83, R$ 83") e o eixo vira ruído.
+    intervalo = agregado[coluna].max() - agregado[coluna].min()
+    figura.update_yaxes(tickprefix="R$ ",
+                        tickformat=",.0f" if intervalo >= 2 else ",.2f",
                         gridcolor="rgba(168, 162, 158, .15)", zeroline=False)
     # altura explícita: o div padrão do to_html é height:100%, que estoura o
     # layout quando o htmx troca o fragmento fora de um contêiner dimensionado.
@@ -473,7 +477,9 @@ def _url_pagina(args) -> str:
     endereço: filtros, ordenação e produto entram no histórico do navegador e
     sobrevivem ao F5 (o `index()` reparseia a query string e repopula o form).
     """
-    par = args.to_dict(flat=False)
+    # htmx envia todo o form, inclusive os vazios; a URL compartilhável só
+    # carrega o que filtra
+    par = {k: v for k, v in args.to_dict(flat=False).items() if any(x != "" for x in v)}
     return "/?" + urlencode(par, doseq=True) if par else "/"
 
 

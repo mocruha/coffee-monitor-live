@@ -30,7 +30,9 @@ h1 { font-size: 1.45rem; margin: 0 0 .4rem; }
 h2 { font-size: 1.1rem; margin: 0 0 .6rem; }
 h3 { font-size: .98rem; margin: 0 0 .45rem; }
 p { margin: .3rem 0; }
-.status { display: inline-flex; align-items: center; gap: .4rem; color: var(--texto-suave);
+/* pill de status: inline-block (não flex) — o texto com <strong> no meio
+   fluiria quebrado como itens flex */
+.status { display: inline-block; color: var(--texto-suave);
           margin: 0 0 .9rem; padding: .3rem .7rem; border-radius: 999px;
           background: var(--superficie); border: 1px solid var(--borda); font-size: .82rem; }
 .status.erro, .erro { color: #f87171; }
@@ -114,8 +116,9 @@ tbody tr:hover td.produto { background: #322d2a; }
 .sem-promo { color: var(--borda-forte); }
 /* 0,00% não é uma medição: some do primeiro plano para as variações reais saltarem */
 td.var-zero { color: var(--texto-fraco); font-weight: 400; }
-.ver-evolucao { background: none; border: none; cursor: pointer; font-size: .8rem; opacity: .55;
-                padding: 0 .15rem; }
+.ver-evolucao { background: none; border: none; cursor: pointer; opacity: .55;
+                padding: 0 .15rem; display: inline-flex; align-items: center;
+                vertical-align: middle; color: inherit; }
 tr:hover .ver-evolucao { opacity: 1; }
 .envolve { overflow: auto; max-height: 620px; }
 .controles { display: flex; flex-wrap: wrap; gap: .9rem; align-items: end; margin-bottom: .6rem; }

@@ -32,7 +32,7 @@
     <tbody>
       {% for l in linhas %}
       <tr>
-        <td class="produto"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.nome }}</a><button type="button" class="ver-evolucao" data-produto="{{ l.id }}" title="Ver evolução de preço" aria-label="Ver evolução de {{ l.nome }}">📈</button></td>
+        <td class="produto"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.nome }}</a><button type="button" class="ver-evolucao" data-produto="{{ l.id }}" title="Ver evolução de preço" aria-label="Ver evolução de {{ l.nome }}"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 13 L5 8 L8 10 L15 3" stroke="currentColor" stroke-width="2" fill="none"/></svg></button></td>
         <td>{{ l.marca }}</td>
         <td>{{ l.peso }}</td>
         <td>{{ l.preco }}</td>
