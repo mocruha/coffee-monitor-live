@@ -72,6 +72,10 @@ WHERE pc.produto_id = :produto_id
 ORDER BY pc.data_coleta
 """
 
+CONSULTA_DIAS = """
+SELECT produto_id, data_coleta FROM precos
+"""
+
 CONSULTA_COLETAS = """
 SELECT id, iniciada_em, finalizada_em, paginas, requisicoes,
        itens_vistos, itens_gravados, status, mensagem
@@ -240,6 +244,22 @@ def ultima_por_dia(historico: pd.DataFrame) -> pd.DataFrame:
         return historico
     ordenado = historico.sort_values("data_local")
     return ordenado.groupby(ordenado["data_local"].dt.date).tail(1)
+
+
+def dias_por_produto(engine: Engine | None = None) -> dict[int, int]:
+    """Dias distintos (horário de Brasília) com coleta, por produto_id.
+
+    Alimenta o filtro do seletor de evolução: só entra quem tem ≥ 2 dias,
+    a mesma régua de `ultima_por_dia` + o mínimo de duas linhas do gráfico.
+    """
+    engine = engine or criar_engine()
+    with engine.connect() as con:
+        df = pd.read_sql_query(text(CONSULTA_DIAS), con)
+    if df.empty:
+        return {}
+    dias = _localizar(df["data_coleta"]).dt.date
+    contagem = df.assign(dia=dias).groupby("produto_id")["dia"].nunique()
+    return {int(pid): int(n) for pid, n in contagem.items()}
 
 
 def agregar_periodo(historico: pd.DataFrame, granularidade: str) -> pd.DataFrame:

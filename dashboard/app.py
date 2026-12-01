@@ -393,37 +393,41 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
         return {"vazio": "Nenhum produto no filtro atual.", "opcoes": [], "escolhido": None,
                 "granularidade": "Dia", "metrica": "pacote", "sem_peso": False,
                 "info": "", "grafico": Markup("")}
-    # Um produto por vez; o de melhor R$/kg já vem selecionado (comportamento antigo).
+    # Um produto por vez; sem produto_id válido, nada selecionado ("Selecione").
     ordenados = filtrado.sort_values("nome").reset_index(drop=True)
-    opcoes = dados.opcoes_produto(ordenados)
+    # Só entra no seletor quem tem ≥ 2 dias de coleta: é o mínimo para o gráfico.
+    dias = dados.dias_por_produto()
+    plotaveis = ordenados[ordenados["produto_id"].map(lambda pid: dias.get(int(pid), 0) >= 2)]
+    opcoes = dados.opcoes_produto(plotaveis)
     pids = {pid for pid, _ in opcoes}
-    com_kg = ordenados[ordenados["preco_por_kg"].notna()]
-    padrao = (int(com_kg.loc[com_kg["preco_por_kg"].idxmin()]["produto_id"])
-              if not com_kg.empty else int(ordenados["produto_id"].iloc[0]))
     pedido = _num(args, "produto_id")
     # seleciona pelo produto_id, não pelo nome: há homônimos na listagem
     escolhido = (int(pedido) if pedido is not None and math.isfinite(pedido) and int(pedido) in pids
-                 else padrao)
-    linha = ordenados[ordenados["produto_id"] == escolhido].iloc[0]
-    sem_peso = bool(pd.isna(linha["peso_g"]))
+                 else None)
 
     gran = args.get("granularidade")
     if gran not in GRANULARIDADES:
         gran = "Dia"
     metrica = args.get("metrica") or "pacote"
-    if metrica not in ("pacote", "kg") or sem_peso:
+    if metrica not in ("pacote", "kg"):
         metrica = "pacote"
 
     ctx = {"vazio": "", "opcoes": opcoes, "escolhido": escolhido, "granularidade": gran,
-           "metrica": metrica, "sem_peso": sem_peso, "info": "", "grafico": Markup("")}
+           "metrica": metrica, "sem_peso": False, "info": "", "grafico": Markup("")}
+    if escolhido is None:
+        ctx["info"] = "Selecione um produto para ver a evolução de preço."
+        return ctx
+
+    linha = ordenados[ordenados["produto_id"] == escolhido].iloc[0]
+    sem_peso = bool(pd.isna(linha["peso_g"]))
+    ctx["sem_peso"] = sem_peso
+    if sem_peso:
+        metrica = "pacote"
+        ctx["metrica"] = metrica
 
     # Última coleta de cada dia: as coletas das 08h do histórico antigo ficam de
     # fora e uma coleta atrasada não some.
     historico = dados.ultima_por_dia(dados.carregar_historico(escolhido))
-    if len(historico) < 2:
-        ctx["info"] = ("Menos de duas coletas diárias para este produto — "
-                       "a evolução aparece a partir da segunda.")
-        return ctx
     if sem_peso:
         historico = historico.assign(preco_kg=float("nan"))
     else:
