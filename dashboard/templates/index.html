@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block corpo %}
-<h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+<header class="topo">
+  <h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+  <p class="tagline">Monitor diário de preços · cafés em grãos · Casa Santa Luzia</p>
+</header>
 
 {% if status.vazio %}
 <p class="info">Nenhuma coleta registrada ainda. A coleta roda na VPS, 1x/dia às 20h (horário de Brasília).</p>
@@ -21,7 +24,7 @@
 </div>
 
 <div class="grade">
-<aside>
+<aside aria-label="Filtros">
   <form id="filtros" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
         hx-trigger="change, keyup changed delay:300ms" onsubmit="return false">
     <h2>Filtros</h2>
@@ -74,7 +77,7 @@
     <button type="button" id="limpar-filtros" class="botao-secundario">Limpar filtros</button>
   </form>
 </aside>
-<main>
+<main aria-label="Resultados">
   <h2>Visão geral</h2>
   <section class="cards-visao">
     {% for c in cards %}

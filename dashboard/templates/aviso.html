@@ -1,6 +1,9 @@
 {% extends "base.html" %}
 {% block corpo %}
-<h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+<header class="topo">
+  <h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+  <p class="tagline">Monitor diário de preços · cafés em grãos · Casa Santa Luzia</p>
+</header>
 <div class="painel">
   <p class="erro">{{ mensagem }}</p>
   {% if detalhe %}<p class="caption">{{ detalhe }}</p>{% endif %}
