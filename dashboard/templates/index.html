@@ -25,43 +25,53 @@
   <form id="filtros" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
         hx-trigger="change, keyup changed delay:300ms" onsubmit="return false">
     <h2>Filtros</h2>
+    <span id="carregando" class="htmx-indicator caption" role="status">atualizando…</span>
     <label>Buscar por nome
-      <input type="text" name="busca" placeholder="ex.: orfeu, zaro, nanolote">
+      <input type="text" name="busca" placeholder="ex.: orfeu, zaro, nanolote"
+             value="{{ args.get('busca', '') }}">
     </label>
-    <fieldset>
-      <legend>Marca</legend>
+    <details class="filtro-grupo" open>
+      <summary>Marca <span class="caption">({{ controles.marcas|length }})</span></summary>
       <div class="opcoes">
-        {% for m in controles.marcas %}
-        <label><input type="checkbox" name="marca" value="{{ m }}"> {{ m }}</label>
+        {% for m, n in controles.marcas %}
+        <label><input type="checkbox" name="marca" value="{{ m }}"
+          {% if m in filtros_atuais.marcas %} checked{% endif %}> {{ m }} <span class="conta">({{ n }})</span></label>
         {% endfor %}
       </div>
-    </fieldset>
+    </details>
     <fieldset>
       <legend>Peso</legend>
       <div class="opcoes">
-        {% for valor, rotulo in controles.pesos %}
-        <label><input type="checkbox" name="peso" value="{{ valor }}"> {{ rotulo }}</label>
+        {% for valor, rotulo, n in controles.pesos %}
+        <label><input type="checkbox" name="peso" value="{{ valor }}"
+          {% if valor in filtros_atuais.pesos %} checked{% endif %}> {{ rotulo }} <span class="conta">({{ n }})</span></label>
         {% endfor %}
       </div>
     </fieldset>
     <fieldset>
       <legend>Faixa de preço (R$)</legend>
       <div class="faixa-linha">
-        <input type="number" name="preco_min" step="any" placeholder="{{ controles.limites.preco.0 if controles.limites.preco else 'mín' }}">
+        <input type="number" name="preco_min" step="any" placeholder="{{ controles.limites.preco.0 if controles.limites.preco else 'mín' }}"
+               value="{{ args.get('preco_min', '') }}">
         <span>–</span>
-        <input type="number" name="preco_max" step="any" placeholder="{{ controles.limites.preco.1 if controles.limites.preco else 'máx' }}">
+        <input type="number" name="preco_max" step="any" placeholder="{{ controles.limites.preco.1 if controles.limites.preco else 'máx' }}"
+               value="{{ args.get('preco_max', '') }}">
       </div>
     </fieldset>
     <fieldset>
       <legend>Faixa de R$/kg</legend>
       <div class="faixa-linha">
-        <input type="number" name="kg_min" step="any" placeholder="{{ controles.limites.kg.0 if controles.limites.kg else 'mín' }}">
+        <input type="number" name="kg_min" step="any" placeholder="{{ controles.limites.kg.0 if controles.limites.kg else 'mín' }}"
+               value="{{ args.get('kg_min', '') }}">
         <span>–</span>
-        <input type="number" name="kg_max" step="any" placeholder="{{ controles.limites.kg.1 if controles.limites.kg else 'máx' }}">
+        <input type="number" name="kg_max" step="any" placeholder="{{ controles.limites.kg.1 if controles.limites.kg else 'máx' }}"
+               value="{{ args.get('kg_max', '') }}">
       </div>
       <p class="caption">Produtos sem peso cadastrado continuam na lista (R$/kg não calculável).</p>
     </fieldset>
-    <label><input type="checkbox" name="promo" value="1"> Somente promoções</label>
+    <label><input type="checkbox" name="promo" value="1"
+      {% if filtros_atuais.so_promo %} checked{% endif %}> Somente promoções</label>
+    <button type="button" id="limpar-filtros" class="botao-secundario">Limpar filtros</button>
   </form>
 </aside>
 <main>
@@ -84,4 +94,15 @@
   {{ evolucao }}
 </main>
 </div>
+<script>
+// Limpar precisa esvaziar os inputs ANTES do request: a repopulação grava
+// value/checked no HTML, então f.reset() restauraria os filtros da URL, não zero.
+document.getElementById("limpar-filtros").addEventListener("click", function () {
+  var f = document.getElementById("filtros");
+  f.querySelectorAll("input").forEach(function (i) {
+    if (i.type === "checkbox") i.checked = false; else i.value = "";
+  });
+  htmx.ajax("GET", "/tabela", {target: "#tabela", swap: "outerHTML"});
+});
+</script>
 {% endblock %}

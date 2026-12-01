@@ -287,10 +287,16 @@ def _cards_visao(produtos: pd.DataFrame) -> list[dict]:
 
 
 def _controles(ativos: pd.DataFrame) -> dict:
-    """Opções do formulário de filtros, derivadas dos ativos (como no app antigo)."""
-    marcas = sorted(m for m in ativos["marca"].dropna().unique())
+    """Opções do formulário de filtros, derivadas dos ativos (como no app antigo).
+
+    Cada opção carrega a contagem de produtos que ela devolve — checkbox sem
+    número é tentativa e erro.
+    """
+    contagem_marca = ativos["marca"].value_counts()
+    marcas = [(m, int(contagem_marca[m])) for m in sorted(contagem_marca.index)]
     por_rotulo = {dados.formatar_peso(p): p for p in ativos["peso_g"].dropna().unique()}
-    pesos = [(por_rotulo[r], r) for r in sorted(por_rotulo)]
+    contagem_peso = ativos["peso_g"].value_counts()
+    pesos = [(por_rotulo[r], r, int(contagem_peso.get(por_rotulo[r], 0))) for r in sorted(por_rotulo)]
     limites: dict[str, tuple[str, str]] = {}
     if not ativos.empty:
         limites["preco"] = (f"{ativos['preco'].min():.0f}", f"{ativos['preco'].max():.0f}")
@@ -462,6 +468,8 @@ def index():
         kpis=_kpis(resumo),
         cards=_cards_visao(produtos),
         controles=_controles(ativos),
+        filtros_atuais=_filtros(request.args),
+        args=request.args,
         tabela=Markup(render_template("_tabela.html", **_contexto_tabela(filtrado, ativos, request.args))),
         evolucao=Markup(render_template("_evolucao.html",
                                         **_contexto_evolucao(filtrado, request.args))),

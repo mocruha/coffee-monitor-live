@@ -97,6 +97,16 @@ td.var-zero { color: #78716c; font-weight: 400; }
 .envolve { overflow: auto; max-height: 620px; }
 .controles { display: flex; flex-wrap: wrap; gap: .9rem; align-items: end; margin-bottom: .6rem; }
 .controles select { min-width: 220px; }
+.conta { color: #78716c; font-size: .76rem; }
+.filtro-grupo { margin: .55rem 0; }
+.filtro-grupo summary { cursor: pointer; font-size: .8rem; font-weight: 650; color: #d6d3d1; margin-bottom: .2rem; }
+.botao-secundario { margin-top: .7rem; width: 100%; padding: .4rem .6rem; border-radius: 8px;
+                    border: 1px solid #57534e; background: #1c1917; color: #d6d3d1;
+                    font: inherit; font-size: .84rem; cursor: pointer; }
+.botao-secundario:hover { border-color: #f5c07a; color: #f5c07a; }
+/* feedback de requisição: htmx marca o elemento que dispara com .htmx-request */
+.htmx-indicator { opacity: 0; transition: opacity .15s; }
+.htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
 @media (max-width: 1200px) {
   .cards-visao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
