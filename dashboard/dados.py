@@ -47,6 +47,7 @@ WITH historico AS (
 )
 SELECT p.id            AS produto_id,
        p.nome          AS nome,
+       p.url           AS url,
        p.marca         AS marca,
        p.peso_g        AS peso_g,
        p.ativo         AS ativo,

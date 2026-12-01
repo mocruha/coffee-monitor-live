@@ -1,7 +1,7 @@
 <section id="tabela" class="painel">
   <h2>Tabela</h2>
   <div class="painel-topo">
-    <span class="contador">{{ n }} de {{ m }} ativos</span>
+    <span class="contador" id="tabela-contador">{{ n }} de {{ m }} ativos</span>
     <span class="contador">ordenar por</span>
     <span id="ordenacao">
       <select name="ordenar" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
@@ -19,11 +19,11 @@
     </span>
   </div>
   <div class="envolve">
-  <table>
+  <table aria-describedby="tabela-contador">
     <thead>
       <tr>
         {% for c in cabecalhos %}
-        <th{% if c.ativa %} class="ativa"{% endif %}{% if c.ajuda %} title="{{ c.ajuda }}"{% endif %}>
+        <th{% if c.ativa %} class="ativa"{% endif %}{% if c.ajuda %} title="{{ c.ajuda }}"{% endif %}{% if c.ativa and c.url %} aria-sort="{{ 'ascending' if c.seta == ' ↑' else 'descending' }}"{% endif %}>
           {%- if c.url %}<a href="{{ c.url }}" hx-get="{{ c.url }}" hx-target="#tabela" hx-swap="outerHTML">{{ c.titulo }}{{ c.seta }}</a>{% else %}{{ c.titulo }}{% endif -%}
         </th>
         {% endfor %}
@@ -32,21 +32,23 @@
     <tbody>
       {% for l in linhas %}
       <tr>
-        <td class="produto">{{ l.nome }}</td>
+        <td class="produto"><a href="{{ l.url }}" target="_blank" rel="noopener">{{ l.nome }}</a></td>
         <td>{{ l.marca }}</td>
         <td>{{ l.peso }}</td>
         <td>{{ l.preco }}</td>
         <td>{{ l.anterior }}</td>
-        <td class="{{ l.classe }}">{{ l.variacao }}</td>
+        <td class="{{ l.classe }}{{ ' var-zero' if l.variacao == '0,00%' else '' }}">{{ l.variacao }}</td>
         <td>{{ l.piso }}</td>
         <td>{{ l.kg }}</td>
-        <td>{{ l.promo }}</td>
-        <td>{{ l.coleta }}</td>
+        <td>{% if l.promo %}<span class="badge-promo">oferta</span>{% else %}<span class="sem-promo">—</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
   </div>
+  {% if padrao_coleta %}
+  <p class="caption">Preços da coleta de {{ padrao_coleta }} (horário de Brasília).</p>
+  {% endif %}
   {% if not linhas %}
   <p class="info">Nenhum produto no filtro atual.</p>
   {% endif %}

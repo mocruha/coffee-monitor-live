@@ -60,14 +60,32 @@ main { min-width: 0; }
 .segmentado label:last-child { border-right: none; }
 .segmentado input { accent-color: #f5c07a; }
 
-table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .38rem .55rem; border-bottom: 1px solid #362f2b; white-space: nowrap; }
+/* números e colunas de decisão à direita (NN/g); a última (Promo) centralizada */
+td:nth-child(n+3), th:nth-child(n+3) { text-align: right; }
+td:nth-child(9), th:nth-child(9) { text-align: center; }
 th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #d6d3d1;
      background: #211d1a; position: sticky; top: 0; }
 th a { color: inherit; text-decoration: none; }
 th.ativa a { color: #f5c07a; }
+/* 1ª coluna congelada no scroll horizontal (NN/g): precisa de fundo próprio,
+   senão o conteúdo que passa por baixo aparece através da célula sticky */
+td.produto, th:first-child { position: sticky; left: 0; z-index: 1; background: #292524; }
+th:first-child { z-index: 3; background: #211d1a; }
 td.produto { white-space: normal; max-width: 34ch; }
-tbody tr:hover { background: #322d2a; }
+td.produto a { color: inherit; text-decoration: none; }
+td.produto a:hover { color: #f5c07a; text-decoration: underline; }
+tbody tr:nth-child(even) td { background: #262220; }
+tbody tr:nth-child(even) td.produto { background: #262220; }
+tbody tr:hover td { background: #322d2a; }
+tbody tr:hover td.produto { background: #322d2a; }
+.badge-promo { display: inline-block; padding: .1rem .5rem; border-radius: 999px; font-size: .72rem;
+               font-weight: 650; background: rgba(245, 192, 122, .16); color: #f5c07a;
+               border: 1px solid rgba(245, 192, 122, .4); }
+.sem-promo { color: #57534e; }
+/* 0,00% não é uma medição: some do primeiro plano para as variações reais saltarem */
+td.var-zero { color: #78716c; font-weight: 400; }
 .envolve { overflow: auto; max-height: 620px; }
 .controles { display: flex; flex-wrap: wrap; gap: .9rem; align-items: end; margin-bottom: .6rem; }
 .controles select { min-width: 220px; }

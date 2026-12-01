@@ -322,6 +322,8 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
                                  na_position="last")
     linhas = [
         {
+            "id": int(l["produto_id"]),
+            "url": l["url"],
             "nome": l["nome"],
             "marca": l["marca"] or "—",
             "peso": dados.formatar_peso(l["peso_g"]),
@@ -331,8 +333,7 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
             "classe": _classe_variacao(l["variacao_pct"]),
             "piso": _fmt_piso(l["pct_sobre_piso"]),
             "kg": dados.formatar_brl(l["preco_por_kg"]),
-            "promo": "✓" if l["em_promocao"] else "",
-            "coleta": l["atualizado_em"].strftime("%d/%m/%Y %H:%M"),
+            "promo": bool(l["em_promocao"]),
         }
         for _, l in ordenado.iterrows()
     ]
@@ -357,8 +358,7 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
          "ajuda": "Quanto o preço atual está acima do menor preço já registrado deste produto "
                   "(o piso inclui preços promocionais)"},
         coluna("R$/kg", "R$/kg"),
-        coluna("Promoção"),
-        coluna("Coleta"),
+        coluna("Promo"),
     ]
     # Avisa quando a variação compara dias não consecutivos (houve dia sem coleta).
     lacuna = ""
@@ -372,7 +372,11 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
             lacuna = (f"{int(longe.sum())} produto(s) comparam com uma coleta de mais de um dia "
                       "atrás (houve dia sem coleta).")
     return {"linhas": linhas, "cabecalhos": cabecalhos, "ordenar": ordenar, "direcao": direcao,
-            "n": len(filtrado), "m": len(ativos), "lacuna": lacuna}
+            "n": len(filtrado), "m": len(ativos), "lacuna": lacuna,
+            # a data da coleta saiu da tabela (era repetida em toda linha); continua
+            # visível como caption — o max cobre o caso de filtro que mistura dias
+            "padrao_coleta": (None if filtrado.empty
+                              else filtrado["atualizado_em"].max().strftime("%d/%m/%Y %H:%M"))}
 
 
 def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
