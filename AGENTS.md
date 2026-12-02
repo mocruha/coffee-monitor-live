@@ -62,14 +62,30 @@ O regex ancorado original falhava em 38/51 títulos reais; a regressão está em
 - Nome: span `[class*="productName"]`.
 - Card: `[class*="galleryItem"]`; **página sem cards = fim da paginação**.
 
+**Fonte C — cache Apollo embutido na listagem** (`data-varname="__STATE__"`, JSON):
+traz `brand`, `Origem` e `Torra` de cada produto da **mesma** página que já
+baixamos — nenhuma requisição a mais, nenhuma página de detalhe. É lido por
+`extractors.extrair_metadados` e casado por caminho do produto. Cobertura ao vivo
+(02/12/2026, 50 produtos): marca 50/50, origem 49/50, torra 24/50.
+
 Armadilhas do HTML VTEX:
 
-1. O span `productBrand` contém o **nome do produto**, não a marca — não há marca no card (deriva-se do título, `config.MARCAS_CONHECIDAS`).
+1. O span `productBrand` contém o **nome do produto**, não a marca — a marca é o `brand` do cache Apollo (`extractors.extrair_metadados`); a lista manual `MARCAS_CONHECIDAS` foi aposentada.
 2. O preço vem fatiado em spans e o texto sai espaçado (`R$ 82 , 00`): remover todos os espaços antes de casar o número, senão vira `None` silenciosamente.
+3. Os ids do cache vêm com `$` prefixado ao vivo e sem `$` nas capturas antigas: `extractors._resolver` testa as duas formas.
 
 ### 4.2 Atributos "difíceis" (torra, processo)
 
-Sem página de detalhes: **torra e processo só do título**, senão `NULL`. Regex em `scrapers/extractors.py` (`TORRA_RE`, `PROCESSO_RE`); sem LLM nem enriquecimento automático. Cobertura real é minoria (torra em 4/51 títulos, processo em 1/51 — `tests/test_extractors.py::test_atributos_do_titulo_sao_raros`); os filtros do dashboard operam sobre essa minoria por decisão consciente.
+Sem página de detalhes: **torra** vem da especificação do catálogo (25/51
+produtos) com **fallback no título** (4/51, `TORRA_RE` em
+`scrapers/extractors.py`); **processo** continua só do título (`PROCESSO_RE`),
+1/51 — a listagem não tem campo de processo de produção e o texto livre fala em
+"dulçor natural", não em método colhido. **Classificação (especial/gourmet)**
+também não existe como campo: só título de marketing (7/51 "Especial", 4/51
+"Gourmet") e clusters promocionais — sem coluna, para não deixar a tabela
+cheia de vazio. Sem LLM nem enriquecimento automático. Regressões:
+`tests/test_extractors.py::test_metadados_do_catalogo_cobrem_quase_tudo`,
+`test_titulo_sigue_informando_torra_e_processo`.
 
 ### 4.3 Identificação única do produto
 
@@ -124,9 +140,9 @@ coffee-monitor-live/
 ├── scrapers/
 │   ├── __init__.py
 │   ├── base.py                   # conexão com o banco (única fonte de DATABASE_URL; PRAGMAs SQLite)
-│   ├── config.py                 # alvo, limites do §5, marcas conhecidas
+│   ├── config.py                 # alvo, limites do §5
 │   ├── fetch.py                  # cliente HTTPX + robots.txt + delay + backoff
-│   ├── extractors.py             # parsing dos cards (§4)
+│   ├── extractors.py             # parsing da listagem (§4: cards + cache Apollo)
 │   ├── models.py                 # SQLAlchemy: produtos, precos, coletas
 │   ├── persistencia.py           # guarda de sanidade + upsert + auditoria
 │   └── santa_luzia.py            # entry point: coleta e grava  (python -m scrapers.santa_luzia)

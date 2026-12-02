@@ -93,6 +93,7 @@ def persistir(session: Session, validos: dict[str, dict], momento: datetime) -> 
 
         produto.nome = card["nome"]
         produto.marca = card["marca"]
+        produto.origem = card["origem"]
         produto.peso_g = card["peso_g"]
         produto.torra = card["torra"]
         produto.processo = card["processo"]

@@ -82,41 +82,9 @@ GUARDA_QUEDA_MAX = 0.50  # aborta se perder mais de 50% dos itens da coleta ante
 GUARDA_MAX_SEM_PRECO = 0.10  # aborta se mais de 10% dos cards vierem sem preço
 
 # --- Atributos derivados do título ---
-# Marca não existe no card; derivamos do título com esta lista editável.
-# A comparação ignora caixa e acentos; quando nada casa, marca fica NULL.
-MARCAS_CONHECIDAS = (
-    "3 Corações",
-    "Baobá",
-    "Baggio",
-    "Baronesa",
-    "Bravo",
-    "Chapada de Minas Coffee++",
-    "Coffee++",
-    "Condessa",
-    "Constantino",
-    "Duas Irmãs",
-    "DuPan",
-    "Família Sertão",
-    "Guaspari",
-    "illy",
-    "Latitude 13",
-    "Le Mont Spécial",
-    "Lobo do Serrote",
-    "LP Cafés",
-    "Luvizotto",
-    "Magalhães",
-    "Orfeu",
-    "Prima Qualitá",
-    "Santa Lúcia",
-    "Santa Mônica",
-    "Santo Grão",
-    "Serra Real",
-    "Silvia Magalhães Cafés",
-    "Silvia Magalhães",
-    "Unique",
-    "Zaro Café",
-    "Zaro",
-)
+# Torra e processo: `scrapers/extractors.py` (TORRA_RE, PROCESSO_RE) — regex do
+# título, porque a listagem não tem campo de processo de produção. Marca, origem
+# e torra estruturada vêm do cache Apollo da listagem (`extractors.extrair_metadados`).
 
 # Fuso usado apenas na EXIBIÇÃO; o banco grava tudo em UTC.
 TZ_EXIBICAO = "America/Sao_Paulo"

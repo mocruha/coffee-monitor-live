@@ -70,7 +70,6 @@ def imprimir(produtos: dict[str, dict]) -> None:
         )
 
     precos = [c["preco"] for c in produtos.values() if c["preco"]]
-    com_marca = sum(1 for c in produtos.values() if c["marca"])
     promo = [c for c in produtos.values() if c["em_promocao"]]
     print("\nresumo")
     print(f"  produtos únicos........: {len(produtos)}")
@@ -79,7 +78,8 @@ def imprimir(produtos: dict[str, dict]) -> None:
     print(f"  pesos distintos........: {sorted({c['peso_g'] for c in produtos.values() if c['peso_g']})}")
     if precos:
         print(f"  faixa de preço.........: R$ {min(precos):.2f} - R$ {max(precos):.2f}")
-    print(f"  com marca derivada.....: {com_marca}/{len(produtos)}")
+    print(f"  com marca..............: {sum(1 for c in produtos.values() if c['marca'])}/{len(produtos)}")
+    print(f"  com origem.............: {sum(1 for c in produtos.values() if c['origem'])}/{len(produtos)}")
     print(f"  torra informada........: {sum(1 for c in produtos.values() if c['torra'])}/{len(produtos)}")
     print(f"  processo informado.....: {sum(1 for c in produtos.values() if c['processo'])}/{len(produtos)}")
     print(f"  em promoção............: {len(promo)}")
@@ -115,7 +115,7 @@ def main() -> int:
 
     if args.csv:
         args.csv.parent.mkdir(parents=True, exist_ok=True)
-        colunas = ["nome", "marca", "url", "peso_g", "torra", "processo", "preco", "preco_original", "em_promocao"]
+        colunas = ["nome", "marca", "origem", "url", "peso_g", "torra", "processo", "preco", "preco_original", "em_promocao"]
         with args.csv.open("w", encoding="utf-8", newline="") as arquivo:
             escritor = csv.DictWriter(arquivo, fieldnames=colunas, extrasaction="ignore")
             escritor.writeheader()

@@ -80,7 +80,7 @@ def test_regex_original_do_agents_md_falhava(cards):
 
 
 # --------------------------------------------------------------------------
-# parse_preco / parse_torra / parse_processo / parse_marca
+# parse_preco / parse_torra / parse_processo
 # --------------------------------------------------------------------------
 
 @pytest.mark.parametrize(
@@ -128,22 +128,66 @@ def test_parse_processo(titulo, esperado):
     assert ex.parse_processo(titulo) == esperado
 
 
-@pytest.mark.parametrize(
-    "titulo, esperado",
-    [
-        ("Café Rituais Grão 3 Corações", "3 Corações"),
-        # casamento mais longo vence
-        ("Café Rapadura Silvia Magalhães Cafés", "Silvia Magalhães Cafés"),
-        ("Café torrado em grãos illy", "illy"),
-        ("Café em Grãos Intenso Zaro Café", "Zaro Café"),
-        # sem acento no título, com acento na lista
-        ("Café em Graos Baoba", "Baobá"),
-        # marca desconhecida -> None (nada de chute)
-        ("Café Grão Intenso Fazenda Floresta", None),
-    ],
-)
-def test_parse_marca(titulo, esperado):
-    assert ex.parse_marca(titulo) == esperado
+# --------------------------------------------------------------------------
+# Metadados do catálogo (cache Apollo da própria listagem)
+# --------------------------------------------------------------------------
+
+def test_metadados_do_catalogo_cobrem_quase_tudo(cards):
+    """Marca/origem/torra vêm do `__STATE__` embutido, não do título (AGENTS.md §4.1/§4.2)."""
+    assert sum(1 for c in cards.values() if c["marca"]) == 51, "brand existe em todos"
+    assert sum(1 for c in cards.values() if c["origem"]) == 50, "Origem só falta em 1"
+    # 25 com a especificação de torra + 3 que só o título informa (o 4º está nos dois)
+    assert sum(1 for c in cards.values() if c["torra"]) == 28
+
+
+def test_torra_estruturada_vem_do_catalogo(cards):
+    metadados = {}
+    for n in range(1, 8):
+        metadados.update(ex.extrair_metadados(ler_fixture(f"listagem_p{n}.html.gz")))
+    estruturada = [
+        u for u in cards if (metadados.get(ex._caminho(u)) or {}).get("torra")
+    ]
+    assert len(estruturada) == 25
+
+
+def test_torra_do_catalogo_substitui_a_do_titulo(cards):
+    # título não menciona torra; a especificação diz "Média"
+    blend = cards["https://www.santaluzia.com.br/------500-720348/p"]
+    assert blend["marca"] == "Santo Grão"
+    assert blend["origem"] == "Brasil"
+    assert blend["torra"] == "média"
+
+
+def test_torra_do_titulo_fica_quando_nao_ha_especificacao(cards):
+    # DuPan informa "Torra Intensa" no título, mas não tem a especificação no catálogo
+    dupan = cards["https://www.santaluzia.com.br/cafe-grao-torra-intensa-dupan-250g--3050858/p"]
+    assert dupan["torra"] == "intensa"
+    assert dupan["marca"] == "Dupan"  # caixa vem do catálogo, não da lista manual
+
+
+def test_origem_composta_multiplos_valores(cards):
+    illy = cards["https://www.santaluzia.com.br/cafe-torrado-em-graos-illy-250-570052/p"]
+    assert illy["origem"] == "Importado, Itália"
+
+
+def test_card_sem_origem_no_catalogo(cards):
+    # Zaro "Reserva Especial" é o único dos 51 sem a especificação Origem
+    sem = cards["https://www.santaluzia.com.br/cafe-em-graos-torra-clara-reserva-suave-zaro-cafe-250g-3119483/p"]
+    assert sem["origem"] is None
+    assert sem["marca"] == "Zaro Café"
+
+
+def test_extrair_metadados_de_html_sem_bloco():
+    assert ex.extrair_metadados("<html><body>sem cache</body></html>") == {}
+
+
+@pytest.mark.parametrize("chave", ["Product:p1", "$Product:p1"])
+def test_resolver_ids_com_e_sem_cifrao(chave):
+    """Ao vivo os ids do cache vêm com `$`; na captura de 10/2026, sem."""
+    estado = {chave: {"name": "Torra"}}
+    assert ex._resolver(estado, {"id": "Product:p1"}) == {"name": "Torra"}
+    assert ex._resolver(estado, {"id": "$Product:p1"}) == {"name": "Torra"}
+    assert ex._resolver(estado, {"id": "Product:sumido"}) is None
 
 
 # --------------------------------------------------------------------------
@@ -188,9 +232,9 @@ def test_promocao(cards):
         assert card["nome"]  # nome utilizável no dashboard
 
 
-def test_atributos_do_titulo_sao_raros(cards):
-    """AGENTS.md §4.2: torra/processo só existem quando o título informa."""
-    assert sum(1 for c in cards.values() if c["torra"]) == 4
+def test_titulo_sigue_informando_torra_e_processo(cards):
+    """AGENTS.md §4.2: 4 títulos dizem a torra (25 têm a especificação) e 1 o processo."""
+    assert sum(1 for c in cards.values() if ex.parse_torra(c["nome"])) == 4
     assert sum(1 for c in cards.values() if c["processo"]) == 1
 
 

@@ -78,9 +78,9 @@ CAFE_LIVE=1 .venv/bin/pytest -k ao_vivo                          # contra o site
 ```
 scrapers/
   base.py           conexão com o banco (única fonte de DATABASE_URL; PRAGMAs SQLite)
-  config.py         URL da listagem, limites de requisição, marcas conhecidas
+  config.py         URL da listagem, limites de requisição
   fetch.py          cliente HTTPX + robots.txt + delay + backoff 429/5xx + teto
-  extractors.py     parsing dos cards (título, preço, promoção, torra, processo, marca)
+  extractors.py     parsing da listagem (cards + cache Apollo: título, preço, promoção, marca, origem, torra, processo)
   models.py         SQLAlchemy: produtos, precos, coletas
   persistencia.py   guarda de sanidade + upsert + auditoria
   santa_luzia.py    entry point: coleta e grava
