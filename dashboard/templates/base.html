@@ -157,8 +157,6 @@ tr:hover .ver-evolucao { opacity: 1; }
 .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { opacity: 1; }
 .topo { margin-bottom: 1rem; }
 .tagline { color: var(--texto-suave); font-size: .86rem; margin: .15rem 0 0; }
-.rodape { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #362f2b; }
-.rodape code { font-size: .78rem; color: #d6d3d1; }
 .pular { position: absolute; left: -9999px; }
 .pular:focus { left: 1rem; top: 1rem; z-index: 10; background: var(--superficie); color: var(--acento);
                padding: .5rem .8rem; border-radius: 8px; }
@@ -190,9 +188,6 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 <a class="pular" href="#tabela">Pular para a tabela</a>
 <div class="pagina">
 {% block corpo %}{% endblock %}
-<footer class="rodape">
-  <p class="caption">Dados coletados 1×/dia às 8h (Brasília) a partir da listagem pública do Casa Santa Luzia. O painel relê o banco a cada recarga; não há cache.</p>
-</footer>
 </div>
 <script>
 // Falha de rede ou 5xx no htmx: sem isso a tabela simplesmente congela, sem
