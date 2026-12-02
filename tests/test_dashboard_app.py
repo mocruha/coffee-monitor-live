@@ -133,6 +133,24 @@ def test_evolucao_granularidade_semana(banco, monkeypatch):
     assert '"scrollZoom": false' in r.text
 
 
+def test_grafico_ja_vem_com_classe_js_plotly_plot(banco, monkeypatch):
+    """O htmx reaplica `class` do HTML da resposta (`attributesToSettle`) depois
+    de rodar o script do swap: sem `js-plotly-plot` no markup, o settle apaga a
+    classe que o Plotly adiciona e o CSS joga as camadas SVG (piso, eixos) para
+    fora do gráfico. Regressão vista no navegador em dez/2026.
+    """
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    pid = int(produtos["produto_id"].iloc[0])
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    for url in ("/", f"/evolucao?produto_id={pid}", "/tabela"):
+        html = cliente.get(url).text
+        tag = re.search(r'<div id="grafico-evolucao"[^>]*>', html)
+        assert tag, url
+        assert "js-plotly-plot" in tag.group(0), url
+
+
 def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
     produtos = dados.carregar_produtos(banco).copy()
     pid = int(produtos["produto_id"].iloc[0])
