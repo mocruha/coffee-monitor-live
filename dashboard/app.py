@@ -554,8 +554,8 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
                                          font_color="#e7e5e4"))
     ctx["grafico"] = Markup(figura.to_html(
         full_html=False, include_plotlyjs=False, div_id="grafico-evolucao",
-        config={"displayModeBar": True, "displaylogo": False, "responsive": True,
-                "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]}))
+        config={"displayModeBar": False, "displaylogo": False, "responsive": True,
+                "scrollZoom": False}))
     return ctx
 
 
