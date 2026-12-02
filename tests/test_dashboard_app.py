@@ -128,6 +128,9 @@ def test_evolucao_granularidade_semana(banco, monkeypatch):
     assert "Plotly.newPlot" in r.text
     # o piso histórico é a resposta visual a "compro agora?"
     assert "piso hist" in r.text  # JSON do Plotly escapa o acento (\u00f3)
+    # sem modebar (que surge no hover e muda de lugar) e sem zoom pela rodinha
+    assert '"displayModeBar": false' in r.text
+    assert '"scrollZoom": false' in r.text
 
 
 def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
