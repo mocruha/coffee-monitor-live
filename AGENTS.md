@@ -241,3 +241,8 @@ Recon ao vivo; o essencial também está no docstring de `scrapers/config.py`. C
 - **Não existe atalho JSON:** a API legada (`/api/catalog_system/pub/products/search`) responde HTTP 200 com lista vazia. A extração é por HTML.
 - Paginação: 8 itens por página; da página vazia em diante o site responde **HTTP 200 normal, sem cards** — o critério de parada é "página sem cards", não erro.
 - Seletores do card: §4.1. Números do dia (51 produtos, faixas de preço): fixtures em `tests/fixtures/`.
+
+## 12. Git
+
+- Branch `<agente>/<tipo>/<resumo>` (`opencode/feat/...`; `omp` foi aposentado), derivada da `main`.
+- PR via `gh` para a `main`, sem merge; agente nunca faz force-push nem push direto na `main`.
