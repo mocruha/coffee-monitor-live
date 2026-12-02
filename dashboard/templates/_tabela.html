@@ -23,7 +23,7 @@
         <td>{{ l.marca }}</td>
         <td>{{ l.peso }}</td>
         <td>{{ l.preco }}</td>
-        <td>{{ l.anterior }}</td>
+        <td>{{ l.referencia }}</td>
         <td class="{{ l.classe }}{{ ' var-zero' if l.variacao == '0,00%' else '' }}">{{ l.variacao }}</td>
         <td{% if l.piso == 'no piso' %} class="piso-no"{% endif %}>{{ l.piso }}</td>
         <td>{{ l.kg }}</td>
@@ -39,8 +39,8 @@
   {% if not linhas %}
   <p class="info">Nenhum produto no filtro atual.</p>
   {% endif %}
-  {% if lacuna %}
-  <p class="caption">{{ lacuna }}</p>
+  {% if janela %}
+  <p class="caption">{{ janela }}</p>
   {% endif %}
   {# o htmx reexecuta <script> no conteúdo trocado (allowScriptTags, default on):
      o listener vai na seção (delegation), então sobrevive aos swaps de linha #}

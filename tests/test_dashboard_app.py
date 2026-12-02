@@ -318,6 +318,9 @@ def test_tabela_diz_no_piso_em_vez_de_zero_por_cento(banco, monkeypatch):
 
     assert r.text.count(">no piso<") == 51  # todos no piso: uma queda e 50 inalterados
     assert "+0,00%" not in r.text
+    assert "Preço de referência" in r.text
+    # no fixture os cafés têm 2 coletas no mesmo dia: a referência é a primeira aparição
+    assert "Variação desde a primeira aparição" in r.text
 
 
 def test_faixa_invertida_avisa_em_vez_de_culpar_os_dados(banco, monkeypatch):
@@ -353,3 +356,15 @@ def test_status_fala_com_quem_visita_e_nao_com_quem_opera(banco, monkeypatch):
     assert "journalctl" not in pagina
     assert "Coleta diária às 20h" not in pagina
     assert "há " in pagina or "agora" in pagina
+
+
+def test_card_vazio_preenche_a_fileira(banco, monkeypatch):
+    """Card sem itens mantém a altura da grade (sem buraco) e ganha o estilo propio."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
+
+    # o fixture tem queda e não tem alta: só "Maiores altas" é vazio
+    assert re.search(r'<div class="card card-vazio">\s*<h3>Maiores altas</h3>', pagina)
+    assert re.search(r'<div class="card">\s*<h3>Maiores quedas</h3>', pagina)

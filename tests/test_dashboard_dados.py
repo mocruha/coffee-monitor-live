@@ -47,9 +47,9 @@ def banco(engine, cards):
 def test_carregar_produtos_traz_variacao(banco):
     df = dados.carregar_produtos(banco)
     assert len(df) == 51
-    # a armadilha: sem a CTE, TODAS as variações viriam nulas
-    assert df["variacao_pct"].notna().sum() == 51, "variação veio nula — o LAG foi filtrado antes de calcular"
-    assert df["preco_anterior"].notna().all()
+    # a armadilha: calcular a referência depois do filtro do snapshot devolveria nulo em tudo
+    assert df["variacao_pct"].notna().sum() == 51, "variação veio nula — a referência foi filtrada antes de calcular"
+    assert df["preco_referencia"].notna().all()
 
 
 def test_variacao_tem_os_valores_certos(banco):
@@ -59,6 +59,62 @@ def test_variacao_tem_os_valores_certos(banco):
     assert len(quedas) == 1
     assert len(altas) == 1
     assert quedas["variacao_pct"].iloc[0] == pytest.approx(-20.0, abs=0.1)
+
+
+def test_variacao_usa_janela_de_sete_dias(engine, cards):
+    """Coletas próximas não são a referência: vale a última com pelo menos 7 dias."""
+    dia1 = datetime(2026, 10, 1, 20, 0, tzinfo=timezone.utc)
+    dia5 = datetime(2026, 10, 5, 20, 0, tzinfo=timezone.utc)
+    dia12 = datetime(2026, 10, 12, 20, 0, tzinfo=timezone.utc)
+    url = list(cards)[0]
+    base = cards[url]["preco"]
+
+    with Session(engine) as sessao:
+        persistencia.persistir(sessao, cards, dia1)
+        sessao.commit()
+        persistencia.persistir(sessao, {**cards, url: {**cards[url], "preco": round(base * 1.2, 2)}}, dia5)
+        sessao.commit()
+        persistencia.persistir(sessao, {**cards, url: {**cards[url], "preco": round(base * 1.5, 2)}}, dia12)
+        sessao.commit()
+        pid = sessao.query(models.Produto.id).filter_by(url=url).scalar()
+
+    linha = dados.carregar_produtos(engine).set_index("produto_id").loc[pid]
+    # corte = 12/10 - 7 dias = 05/10: a referência é a coleta do dia 5, não a do dia 1
+    assert linha["preco_referencia"] == pytest.approx(base * 1.2, abs=0.01)
+    assert linha["variacao_pct"] == pytest.approx(100 * (1.5 / 1.2 - 1), abs=0.01)
+    assert bool(linha["referencia_e_primeira"]) is False
+
+
+def test_variacao_fallback_para_a_primeira_aparicao(engine, cards):
+    """Café com menos de 7 dias de histórico compara desde que apareceu."""
+    dia1 = datetime(2026, 10, 10, 20, 0, tzinfo=timezone.utc)
+    dia3 = datetime(2026, 10, 12, 20, 0, tzinfo=timezone.utc)
+    url = list(cards)[0]
+    base = cards[url]["preco"]
+
+    with Session(engine) as sessao:
+        persistencia.persistir(sessao, cards, dia1)
+        sessao.commit()
+        persistencia.persistir(sessao, {**cards, url: {**cards[url], "preco": round(base * 1.1, 2)}}, dia3)
+        sessao.commit()
+        pid = sessao.query(models.Produto.id).filter_by(url=url).scalar()
+
+    linha = dados.carregar_produtos(engine).set_index("produto_id").loc[pid]
+    assert bool(linha["referencia_e_primeira"]) is True
+    assert linha["preco_referencia"] == pytest.approx(base, abs=0.01)
+    assert linha["variacao_pct"] == pytest.approx(10.0, abs=0.01)
+
+
+def test_produto_com_uma_coleta_nao_tem_variacao(engine, cards):
+    """Sem segunda coleta não há referência — e a coluna não pode fingir 0,00%."""
+    with Session(engine) as sessao:
+        persistencia.persistir(sessao, cards, PRIMEIRA)
+        sessao.commit()
+        pid = sessao.query(models.Produto.id).filter_by(url=list(cards)[0]).scalar()
+
+    linha = dados.carregar_produtos(engine).set_index("produto_id").loc[pid]
+    assert pd.isna(linha["preco_referencia"])
+    assert pd.isna(linha["variacao_pct"])
 
 
 def test_preco_por_kg(banco):
@@ -299,7 +355,7 @@ def test_pct_sobre_piso_usa_o_historico_completo(banco):
     assert queda["pct_sobre_piso"] == pytest.approx(0.0)
 
     alta = df[df["variacao_pct"] > 0].iloc[0]
-    esperado = 100 * (alta["preco"] / alta["preco_anterior"] - 1)
+    esperado = 100 * (alta["preco"] / alta["preco_referencia"] - 1)
     assert alta["pct_sobre_piso"] == pytest.approx(esperado, abs=0.01)
 
 

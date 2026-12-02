@@ -85,7 +85,7 @@
   <h2>Visão geral</h2>
   <section class="cards-visao">
     {% for c in cards %}
-    <div class="card">
+    <div class="card{{ ' card-vazio' if c.vazio else '' }}">
       <h3>{{ c.titulo }}</h3>
       {% for item in c.itens %}
       <p class="item-card"><a href="{{ item.url }}" target="_blank" rel="noopener" class="item-nome">{{ item.nome }}</a>
