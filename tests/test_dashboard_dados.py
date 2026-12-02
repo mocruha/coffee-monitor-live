@@ -426,3 +426,16 @@ def test_busca_e_texto_literal_nao_regex(banco):
     # '+' existe em "Coffee++": a busca é literal, não regex ('+' sozinho seria "uma ou mais")
     assert len(dados.filtrar(df, busca="+")) == 2
     assert len(dados.filtrar(df, busca="rituais")) == 4  # Expresso, Grão (2 homônimos) e Clássico
+
+
+# --- Gráfico marca dia de promoção (dez/2026) ---
+
+def test_agregar_periodo_marca_promocao_do_periodo():
+    """Média de flag não existe: o período é promoção se qualquer dia dele for."""
+    h = dados.ultima_por_dia(_historico_brt()).assign(em_promocao=[False, True, False])
+
+    dia = dados.agregar_periodo(h, "Dia")
+    assert dia["em_promocao"].tolist() == [False, True, False]
+
+    semana = dados.agregar_periodo(h, "Semana")
+    assert bool(semana["em_promocao"].iloc[0]) is True

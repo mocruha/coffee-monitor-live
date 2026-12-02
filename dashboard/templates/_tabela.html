@@ -2,22 +2,9 @@
   <h2>Tabela</h2>
   <div class="painel-topo">
     <span class="contador" id="tabela-contador">{{ n }} de {{ m }} ativos</span>
-    <span class="contador">ordenar por</span>
-    <span id="ordenacao">
-      <select name="ordenar" hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML"
-              hx-include="#filtros, #ordenacao">
-        {% for t in ["Variação", "Preço", "R$/kg", "Peso", "Nome"] %}
-        <option value="{{ t }}"{{ ' selected' if t == ordenar }}>{{ t }}</option>
-        {% endfor %}
-      </select>
-      <span class="segmentado">
-        {% for d, r in [("asc", "Asc"), ("desc", "Desc")] %}
-        <label><input type="radio" name="direcao" value="{{ d }}"{{ ' checked' if d == direcao }}
-          hx-get="/tabela" hx-target="#tabela" hx-swap="outerHTML" hx-include="#filtros, #ordenacao"> {{ r }}</label>
-        {% endfor %}
-      </span>
-    </span>
+    <span class="contador">clique no cabeçalho para ordenar</span>
   </div>
+  {% for aviso in faixas_invertidas %}<p class="info">{{ aviso }}</p>{% endfor %}
   <div class="envolve">
   <table aria-describedby="tabela-contador">
     <thead>
@@ -38,7 +25,7 @@
         <td>{{ l.preco }}</td>
         <td>{{ l.anterior }}</td>
         <td class="{{ l.classe }}{{ ' var-zero' if l.variacao == '0,00%' else '' }}">{{ l.variacao }}</td>
-        <td>{{ l.piso }}</td>
+        <td{% if l.piso == 'no piso' %} class="piso-no"{% endif %}>{{ l.piso }}</td>
         <td>{{ l.kg }}</td>
         <td>{% if l.promo %}<span class="badge-promo">oferta</span>{% else %}<span class="sem-promo">—</span>{% endif %}</td>
       </tr>

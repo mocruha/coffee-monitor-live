@@ -126,6 +126,8 @@ def test_evolucao_granularidade_semana(banco, monkeypatch):
     assert r.status_code == 200
     assert 'id="grafico-evolucao"' in r.text
     assert "Plotly.newPlot" in r.text
+    # o piso histórico é a resposta visual a "compro agora?"
+    assert "piso hist" in r.text  # JSON do Plotly escapa o acento (\u00f3)
 
 
 def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
@@ -142,18 +144,20 @@ def test_produto_sem_peso_so_metrica_pacote(banco, monkeypatch):
     assert 'id="grafico-evolucao"' in r.text  # metrica=kg caiu no pacote
 
 
-def test_evolucao_sem_produto_mostra_selecione(banco, monkeypatch):
-    """Carga inicial: nada pré-selecionado, sem gráfico e sem aviso de coletas."""
+def test_evolucao_preseleciona_o_maior_movimento(banco, monkeypatch):
+    """Carga inicial abre no café de maior |variação| — a seção não nasce vazia."""
     produtos = dados.carregar_produtos(banco)
     coletas = dados.carregar_coletas(engine=banco)
     cliente = _client(monkeypatch, produtos, coletas)
-    for url in ("/", "/evolucao", "/evolucao?produto_id=999999"):
-        r = cliente.get(url)
-        secao = r.text.split('<section id="evolucao"')[1]
-        assert '<option value="" selected>Selecione</option>' in secao
-        assert "Selecione um produto para ver a evolução" in secao
-        assert "grafico-evolucao" not in secao
-        assert "Menos de duas coletas" not in secao
+    pid = int(produtos.loc[produtos["variacao_pct"].abs().idxmax(), "produto_id"])
+
+    # id inválido (link velho/compartilhado) cai no mesmo padrão, não em "Selecione"
+    for url in ("/", "/evolucao?produto_id=999999"):
+        secao = cliente.get(url).text.split('<section id="evolucao"')[1]
+        assert f'<option value="{pid}" selected>' in secao
+        assert '<option value=""' not in secao
+        assert 'id="grafico-evolucao"' in secao
+        assert "Selecione um produto" not in secao
 
 
 def test_evolucao_esconde_cafe_sem_historico(banco, monkeypatch):
@@ -286,3 +290,66 @@ def test_card_de_promocao_tem_badge_e_link(banco, monkeypatch):
     assert re.search(r'<a href="https://www\.santaluzia\.com\.br/[^"]+" target="_blank" '
                      r'rel="noopener" class="item-nome">', pagina)
     assert "<h3>Última coleta</h3>" not in pagina
+
+
+# --- Revisão estética/UX (dez/2026): piso legível, faixa invertida, KPI
+#     explicado sem hover, ordenação única, status em linguagem de usuário ---
+
+def test_kpi_sem_extremo_explica_o_travessao(banco, monkeypatch):
+    """"—" não pode ser um mistério: o motivo que só existia no `title` fica visível."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
+
+    trecho = pagina.split('data-kpi="maior_alta"')[1].split("data-kpi=")[0]
+    assert 'class="kpi-ajuda"' in trecho
+    assert "Nenhum preço subiu" in trecho
+    # o nome do produto continua no seu próprio canal (kpi-nome) quando há valor
+    assert "kpi-nome" not in trecho
+
+
+def test_tabela_diz_no_piso_em_vez_de_zero_por_cento(banco, monkeypatch):
+    """Estar no menor preço já registrado é "no piso", não "+0,00%" (que parece medição)."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    r = cliente.get("/tabela")
+
+    assert r.text.count(">no piso<") == 51  # todos no piso: uma queda e 50 inalterados
+    assert "+0,00%" not in r.text
+
+
+def test_faixa_invertida_avisa_em_vez_de_culpar_os_dados(banco, monkeypatch):
+    """min > max esvazia a tabela; a mensagem precisa apontar o formulário."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+
+    r = cliente.get("/tabela?preco_min=200&preco_max=100")
+    assert "Faixa de preço invertida" in r.text
+    assert "Nenhum produto no filtro atual." in r.text
+
+
+def test_ordenacao_so_pelo_cabecalho(banco, monkeypatch):
+    """Um mecanismo só: os cabeçalhos ordenam; o select/radios duplicados saíram."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    r = cliente.get("/tabela")
+
+    assert 'name="ordenar"' not in r.text
+    assert "clique no cabeçalho" in r.text
+
+
+def test_status_fala_com_quem_visita_e_nao_com_quem_opera(banco, monkeypatch):
+    """Data absoluta + distância; nada de "VPS" ou comando de journalctl na página pública."""
+    produtos = dados.carregar_produtos(banco)
+    coletas = dados.carregar_coletas(engine=banco)
+    cliente = _client(monkeypatch, produtos, coletas)
+    pagina = cliente.get("/").text
+
+    assert "(VPS)" not in pagina
+    assert "journalctl" not in pagina
+    assert "Coleta diária às 20h" not in pagina
+    assert "há " in pagina or "agora" in pagina

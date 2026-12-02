@@ -14,7 +14,7 @@
      Contrato de cor: queda=verde, alta=vermelho — variantes claras para ler
      sobre fundo escuro; as setas de `formatar_pct` são o canal não-cromático. */
   --fundo: #1c1917; --superficie: #292524; --borda: #44403c; --borda-forte: #57534e;
-  --texto: #e7e5e4; --texto-suave: #a8a29e; --texto-fraco: #78716c;
+  --texto: #e7e5e4; --texto-suave: #a8a29e; --texto-fraco: #9a948f;
   --acento: #f5c07a; --queda: #3fb950; --alta: #f85149; --aviso: #fbbf24;
 }
 html { scroll-behavior: smooth; }
@@ -52,10 +52,25 @@ p { margin: .3rem 0; }
 .kpi[data-kpi=kg_mediano] .kpi-valor, .kpi[data-kpi=maior_queda] .kpi-valor,
 .kpi[data-kpi=maior_alta] .kpi-valor { font-size: 1.7rem; }
 .kpi-valor.queda, .kpi-valor.alta { color: inherit; }
+/* motivo do "—" visível (o `title` não existe em touch) */
+.kpi-ajuda { display: block; font-size: .72rem; color: var(--texto-suave); margin-top: .1rem; }
 
 .grade { display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 1.25rem; align-items: start; }
-aside form { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1rem;
-             position: sticky; top: 1rem; }
+/* a coluna de filtros estica até a altura do conteúdo: é o que dá espaço para
+   o `position: sticky` do cartão funcionar de verdade */
+aside { align-self: stretch; }
+aside .filtros { background: var(--superficie); border: 1px solid var(--borda); border-radius: 12px; padding: 1rem;
+                 position: sticky; top: 1rem;
+                 /* o formulário (23 marcas + faixas) é mais alto que a viewport:
+                    sem rolagem própria, o fim dele fica inalcançável */
+                 max-height: calc(100vh - 2rem); overflow-y: auto; }
+aside form { margin: 0; }
+/* no desktop o summary é o título da sidebar; no mobile vira o toggle dos filtros */
+.filtros > summary { cursor: pointer; font-size: 1.1rem; font-weight: 650;
+                     list-style: none; margin: 0 0 .6rem; color: var(--texto); }
+.filtros > summary::-webkit-details-marker { display: none; }
+.filtros > summary::before { content: "▸ "; color: var(--texto-suave); }
+.filtros[open] > summary::before { content: "▾ "; }
 fieldset { border: none; margin: .55rem 0; padding: 0; }
 legend { font-size: .8rem; font-weight: 650; color: #d6d3d1; padding: 0; margin-bottom: .2rem; }
 label { font-size: .86rem; }
@@ -68,7 +83,8 @@ input[type=number] { width: 7rem; }
 .opcoes { display: flex; flex-wrap: wrap; gap: .15rem .9rem; }
 .opcoes label { display: flex; gap: .35rem; align-items: center; }
 main { min-width: 0; }
-.cards-visao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.cards-visao { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1.25rem;
+               align-items: start; }
 .card, .painel { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 1.05rem 1.2rem;
                  box-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 20px -10px rgba(0, 0, 0, .4); }
 .painel { margin-bottom: 1.25rem; scroll-margin-top: 1rem; }
@@ -98,6 +114,7 @@ td:nth-child(9), th:nth-child(9) { text-align: center; }
 th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #d6d3d1;
      background: #211d1a; position: sticky; top: 0; }
 th a { color: inherit; text-decoration: none; }
+th a:hover { color: var(--acento); text-decoration: underline; }
 th.ativa a { color: var(--acento); }
 /* 1ª coluna congelada no scroll horizontal (NN/g): precisa de fundo próprio,
    senão o conteúdo que passa por baixo aparece através da célula sticky */
@@ -116,13 +133,16 @@ tbody tr:hover td.produto { background: #322d2a; }
 .sem-promo { color: var(--borda-forte); }
 /* 0,00% não é uma medição: some do primeiro plano para as variações reais saltarem */
 td.var-zero { color: var(--texto-fraco); font-weight: 400; }
+/* "no piso" é informação, não número: leitura secundária */
+td.piso-no { color: var(--texto-suave); }
 .ver-evolucao { background: none; border: none; cursor: pointer; opacity: .55;
                 padding: 0 .15rem; display: inline-flex; align-items: center;
                 vertical-align: middle; color: inherit; }
 tr:hover .ver-evolucao { opacity: 1; }
 .envolve { overflow: auto; max-height: 620px; }
 .controles { display: flex; flex-wrap: wrap; gap: .9rem; align-items: end; margin-bottom: .6rem; }
-.controles select { min-width: 220px; }
+.controles select { min-width: 220px; max-width: 100%; }
+.controles label { min-width: 0; max-width: 100%; }
 .conta { color: var(--texto-fraco); font-size: .76rem; }
 .filtro-grupo { margin: .55rem 0; }
 .filtro-grupo summary { cursor: pointer; font-size: .8rem; font-weight: 650; color: #d6d3d1; margin-bottom: .2rem; }
@@ -145,13 +165,22 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 ::selection { background: rgba(245, 192, 122, .3); }
 @media (max-width: 1200px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cards-visao { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1000px) {
-  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grade { grid-template-columns: 1fr; }
-  aside form { position: static; }
+  aside .filtros { position: static; max-height: none; }
   .cards-visao { grid-template-columns: 1fr; }
+}
+@media (max-width: 700px) {
+  /* colunas de contexto saem antes das de decisão (preço, variação, R$/kg) */
+  th:nth-child(5), td:nth-child(5), th:nth-child(7), td:nth-child(7) { display: none; }
+  .pagina { padding: 1rem 1rem 2rem; }
+}
+@media (hover: none) {
+  /* touch não tem hover: o botão de evolução precisa estar visível sempre */
+  .ver-evolucao { opacity: 1; }
 }
 </style>
 </head>
@@ -161,8 +190,21 @@ summary:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 {% block corpo %}{% endblock %}
 <footer class="rodape">
   <p class="caption">Dados coletados 1×/dia às 20h (Brasília) a partir da listagem pública do Casa Santa Luzia. O painel relê o banco a cada recarga; não há cache.</p>
-  <p class="caption">Falha na coleta? <code>journalctl --user -u coffee-monitor-coleta</code> na VPS.</p>
 </footer>
 </div>
+<script>
+// Falha de rede ou 5xx no htmx: sem isso a tabela simplesmente congela, sem
+// aviso. O parágrafo #falha-htmx vive no <main> (index.html).
+document.body.addEventListener("htmx:responseError", mostrarFalha);
+document.body.addEventListener("htmx:sendError", mostrarFalha);
+document.body.addEventListener("htmx:beforeRequest", function () {
+  var aviso = document.getElementById("falha-htmx");
+  if (aviso) aviso.hidden = true;
+});
+function mostrarFalha() {
+  var aviso = document.getElementById("falha-htmx");
+  if (aviso) aviso.hidden = false;
+}
+</script>
 </body>
 </html>

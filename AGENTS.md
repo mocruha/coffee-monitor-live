@@ -183,7 +183,7 @@ Coleta **1x/dia às 20h** de Brasília: `coffee-monitor-coleta.timer`
 - KPIs e cards da home olham o **catálogo inteiro**; os filtros laterais atingem **apenas Tabela e Evolução**.
 - "Novidade" = **primeira aparição** (`MIN(precos.data_coleta)`), nunca `produtos.criado_em` (numa migração todos nascem no mesmo dia).
 - Produto **sem peso continua visível** (R$/kg em branco): valor desconhecido nunca é "fora da faixa". `dados.formatar_peso` é o único formatador de peso (evita `nang`).
-- Evolução: **um produto por vez**, rótulo único via `dados.opcoes_produto` (há homônimos), histórico pelo `produto_id`, **última coleta de cada dia** (`dados.ultima_por_dia`), agregação pela média (`dados.agregar_periodo`).
+- Evolução: **um produto por vez**, rótulo único via `dados.opcoes_produto` (há homônimos), histórico pelo `produto_id`, **última coleta de cada dia** (`dados.ultima_por_dia`), agregação pela média (`dados.agregar_periodo`). O seletor **pré-seleciona o café de maior |variação|** (a seção não nasce vazia) e o gráfico marca o **piso histórico** e os **dias em promoção**.
 - Layout, filtros e colunas: `README.md` §Painel e `dashboard/app.py`.
 
 ### 7.5 Regras de Segurança (obrigatórias)

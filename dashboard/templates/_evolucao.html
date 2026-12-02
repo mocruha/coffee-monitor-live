@@ -9,7 +9,7 @@
       <select name="produto_id" aria-label="Produto para o gráfico de evolução"
               hx-get="/evolucao" hx-target="#evolucao" hx-swap="outerHTML"
               hx-include="#filtros, #evolucao-controles">
-        <option value=""{{ ' selected' if escolhido is none }}>Selecione</option>
+        {% if escolhido is none %}<option value="" selected>Selecione</option>{% endif %}
         {% for pid, rotulo in opcoes %}
         <option value="{{ pid }}"{{ ' selected' if pid == escolhido }}>{{ rotulo }}</option>
         {% endfor %}

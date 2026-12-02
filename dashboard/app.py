@@ -18,6 +18,7 @@ pronta do servidor).
 from __future__ import annotations
 
 import math
+from datetime import datetime
 from urllib.parse import urlencode
 
 import pandas as pd
@@ -98,6 +99,23 @@ def _filtros(args) -> dict:
     }
 
 
+def _faixas_invertidas(args) -> list[str]:
+    """Avisos para faixa mínimo > máximo.
+
+    `between(min, max)` devolve False para todo mundo, então a tabela fica
+    vazia com "Nenhum produto no filtro atual." — a tela culpa os dados por um
+    erro de digitação no formulário.
+    """
+    avisos = []
+    for prefixo, rotulo in (("preco", "preço"), ("kg", "R$/kg")):
+        faixa = _faixa(args, prefixo)
+        if (faixa is not None and math.isfinite(faixa[0]) and math.isfinite(faixa[1])
+                and faixa[0] > faixa[1]):
+            avisos.append(f"Faixa de {rotulo} invertida (mínimo maior que o máximo): "
+                          "nenhum produto pode aparecer.")
+    return avisos
+
+
 # ---------------------------------------------------------------------------
 # Carga de dados
 # ---------------------------------------------------------------------------
@@ -153,21 +171,44 @@ def _classe_variacao(valor) -> str:
 
 
 def _fmt_piso(valor) -> str:
-    """pct_sobre_piso com sinal e vírgula decimal (formato antigo '%+.2f%%')."""
+    """pct_sobre_piso como texto; no piso é "no piso", não "+0,00%".
+
+    0,00% parece uma medição (e o próprio painel esmaece var-zero): quem está
+    no menor preço já registrado deve ler exatamente isso.
+    """
     if valor is None or pd.isna(valor):
         return "—"
+    if abs(valor) < 0.005:
+        return "no piso"
     return f"{valor:+.2f}".replace(".", ",") + "%"
+
+
+def _tempo_relativo(quando) -> str:
+    """'há 3 h' ao lado da data absoluta — a distância é a pergunta de quem olha."""
+    if quando is None or pd.isna(quando):
+        return ""
+    minutos = int((datetime.now(dados.FUSO) - quando).total_seconds() // 60)
+    if minutos < 1:
+        return "agora"
+    if minutos < 60:
+        return f"há {minutos} min"
+    horas = minutos // 60
+    if horas < 48:
+        return f"há {horas} h"
+    return f"há {horas // 24} dias"
 
 
 def _status(coletas: pd.DataFrame, resumo: dict) -> dict:
     if coletas.empty:
-        return {"vazio": True, "ok": False, "quando": "", "status": "", "mensagem": ""}
+        return {"vazio": True, "ok": False, "quando": "", "relativo": "",
+                "status": "", "mensagem": ""}
     ultima = resumo["ultima_coleta"]
     ok = resumo["ultimo_status"] == "ok"
     detalhe = coletas.iloc[0].get("mensagem")
     return {
         "vazio": False,
         "quando": ultima.strftime("%d/%m/%Y %H:%M") if ultima is not None else "—",
+        "relativo": _tempo_relativo(ultima),
         "ok": ok,
         "status": resumo["ultimo_status"],
         "mensagem": detalhe if isinstance(detalhe, str) and detalhe.strip() else "",
@@ -192,6 +233,10 @@ def _kpis(resumo: dict) -> list[dict]:
                      vazio="Nenhum preço caiu entre as duas últimas coletas")
     alta = _extremo(resumo["maior_alta"], sinal=+1,
                     vazio="Nenhum preço subiu entre as duas últimas coletas")
+    # "—" sem explicação é um mistério; o motivo ficava só no `title`, que não
+    # existe em touch. Vira texto pequeno embaixo do valor.
+    for k in (queda, alta):
+        k["ajuda_visivel"] = k["ajuda"] if k["valor"] == "—" else ""
     return [
         {"id": "ativos", "rotulo": "Produtos ativos", "valor": str(resumo["ativos"]), "ajuda": ""},
         {"id": "promocoes", "rotulo": "Em promoção", "valor": str(resumo["promocoes"]), "ajuda": ""},
@@ -380,12 +425,28 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
         if longe.any():
             lacuna = (f"{int(longe.sum())} produto(s) comparam com uma coleta de mais de um dia "
                       "atrás (houve dia sem coleta).")
-    return {"linhas": linhas, "cabecalhos": cabecalhos, "ordenar": ordenar, "direcao": direcao,
+    return {"linhas": linhas, "cabecalhos": cabecalhos,
             "n": len(filtrado), "m": len(ativos), "lacuna": lacuna,
+            "faixas_invertidas": _faixas_invertidas(args),
             # a data da coleta saiu da tabela (era repetida em toda linha); continua
             # visível como caption — o max cobre o caso de filtro que mistura dias
             "padrao_coleta": (None if filtrado.empty
                               else filtrado["atualizado_em"].max().strftime("%d/%m/%Y %H:%M"))}
+
+
+def _produto_padrao(plotaveis: pd.DataFrame) -> int | None:
+    """Café pré-selecionado no gráfico: o de maior movimento de preço.
+
+    O seletor nascia em "Selecione" e a seção abria vazia — a primeira visita
+    não mostrava gráfico nenhum. O maior |variação| contra a coleta anterior é
+    o que há de mais informativo para abrir.
+    """
+    if plotaveis.empty:
+        return None
+    ordenado = (plotaveis.assign(_movimento=plotaveis["variacao_pct"].abs())
+                .sort_values(["_movimento", "nome"], ascending=[False, True],
+                             na_position="last"))
+    return int(ordenado["produto_id"].iloc[0])
 
 
 def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
@@ -393,7 +454,7 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
         return {"vazio": "Nenhum produto no filtro atual.", "opcoes": [], "escolhido": None,
                 "granularidade": "Dia", "metrica": "pacote", "sem_peso": False,
                 "info": "", "grafico": Markup("")}
-    # Um produto por vez; sem produto_id válido, nada selecionado ("Selecione").
+    # Um produto por vez.
     ordenados = filtrado.sort_values("nome").reset_index(drop=True)
     # Só entra no seletor quem tem ≥ 2 dias de coleta: é o mínimo para o gráfico.
     dias = dados.dias_por_produto()
@@ -401,9 +462,11 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
     opcoes = dados.opcoes_produto(plotaveis)
     pids = {pid for pid, _ in opcoes}
     pedido = _num(args, "produto_id")
-    # seleciona pelo produto_id, não pelo nome: há homônimos na listagem
+    # seleciona pelo produto_id, não pelo nome: há homônimos na listagem. Sem
+    # pedido válido (carga inicial, filtro que exclui o escolhido), abre no de
+    # maior movimento em vez de na tela vazia.
     escolhido = (int(pedido) if pedido is not None and math.isfinite(pedido) and int(pedido) in pids
-                 else None)
+                 else _produto_padrao(plotaveis))
 
     gran = args.get("granularidade")
     if gran not in GRANULARIDADES:
@@ -415,7 +478,7 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
     ctx = {"vazio": "", "opcoes": opcoes, "escolhido": escolhido, "granularidade": gran,
            "metrica": metrica, "sem_peso": False, "info": "", "grafico": Markup("")}
     if escolhido is None:
-        ctx["info"] = "Selecione um produto para ver a evolução de preço."
+        ctx["info"] = "Nenhum café do filtro atual tem duas coletas em dias distintos."
         return ctx
 
     linha = ordenados[ordenados["produto_id"] == escolhido].iloc[0]
@@ -441,11 +504,32 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
     # Linha âmbar da paleta do painel (não o azul default do Plotly). O hover vem
     # de `customdata` formatado por `dados.formatar_brl` — o "%{y:,.2f}" nativo do
     # Plotly sairia em en-US (ponto decimal) e sem o "R$ ".
-    agregado = agregado.assign(rotulo=[dados.formatar_brl(v) for v in agregado[coluna]])
-    figura.update_traces(line_color="#f5c07a", line_width=2.5,
-                         marker=dict(size=7, color="#f5c07a", line=dict(width=1, color="#1c1917")),
-                         customdata=agregado["rotulo"],
-                         hovertemplate="%{x|%d/%m/%Y}<br>%{customdata}<extra></extra>")
+    # Ponto em dia de promoção vira losango — forma, não cor: verde já significa
+    # "o preço caiu" no painel, e o hover diz "promoção" por extenso.
+    promo = agregado["em_promocao"] if "em_promocao" in agregado else None
+    agregado = agregado.assign(rotulo=[
+        dados.formatar_brl(v) + (" · promoção" if promo is not None and bool(promo.iloc[i]) else "")
+        for i, v in enumerate(agregado[coluna])
+    ])
+    figura.update_traces(
+        line_color="#f5c07a", line_width=2.5,
+        marker=dict(
+            color="#f5c07a", line=dict(width=1, color="#1c1917"),
+            size=([9 if bool(v) else 7 for v in promo]
+                  if promo is not None else 7),
+            symbol=(["diamond" if bool(v) else "circle" for v in promo]
+                    if promo is not None else "circle"),
+        ),
+        customdata=agregado["rotulo"],
+        hovertemplate="%{x|%d/%m/%Y}<br>%{customdata}<extra></extra>")
+    # Piso histórico: o menor preço já registrado para este café. É a resposta
+    # visual a "compro agora?" — o mesmo dado da coluna "Acima do piso".
+    piso = historico[coluna].min()
+    if pd.notna(piso):
+        figura.add_hline(y=piso, line_dash="dot", line_width=1, line_color="#a8a29e",
+                         annotation_text=f"piso histórico · {dados.formatar_brl(piso)}",
+                         annotation_position="bottom right", annotation_font_size=11,
+                         annotation_font_color="#a8a29e")
     figura.update_xaxes(tickformat="%d/%m/%Y", hoverformat="%d/%m/%Y",
                         gridcolor="rgba(168, 162, 158, .10)")
     # preços de café não pedem centavos no eixo; zeroline ligada polui o fundo.
