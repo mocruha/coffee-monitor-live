@@ -27,7 +27,7 @@ Tudo na VPS pessoal; os componentes se comunicam **apenas pelo arquivo SQLite**:
 
 | Componente | Onde roda | Responsabilidade |
 |---|---|---|
-| Scraper | **VPS**, systemd user timer 1x/dia às 20h | Coletar a listagem de `matinais/cafe/cafe-em-graos` e gravar no SQLite. |
+| Scraper | **VPS**, systemd user timer 1x/dia às 8h | Coletar a listagem de `matinais/cafe/cafe-em-graos` e gravar no SQLite. |
 | Banco | **SQLite** (`~/.local/share/coffee-monitor/coffee.db`, na VPS) | Única persistência: `produtos`, `precos`, `coletas`. |
 | Painel | **VPS**, Flask/waitress em `127.0.0.1:8401` | Ler o SQLite e exibir. Somente leitura. |
 | Entrada | túnel **Cloudflare** → Caddy (`127.0.0.1:8080`) | `coffee-monitor.mogus.fyi`; TLS na borda Cloudflare; nenhuma porta aberta na VPS. |
@@ -99,7 +99,7 @@ docs/               revisão do dashboard, plano de melhorias e pendências
 
 ## Operação (VPS)
 
-- **Coleta diária** às 20h (horário de Brasília) via `coffee-monitor-coleta.timer`
+- **Coleta diária** às 8h (horário de Brasília) via `coffee-monitor-coleta.timer`
   (user systemd). A unit `oneshot` não sobrepõe execuções. Manual:
   `systemctl --user start coffee-monitor-coleta.service`; log:
   `journalctl --user -u coffee-monitor-coleta`.

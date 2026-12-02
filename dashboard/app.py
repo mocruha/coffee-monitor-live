@@ -4,7 +4,7 @@ Rode com:
     python -m dashboard.app        # http://127.0.0.1:8401
 
 O painel lê o SQLite em modo somente leitura — quem escreve é o scraper
-(`python -m scrapers.santa_luzia`, timer systemd às 20h na VPS). Em produção a
+(`python -m scrapers.santa_luzia`, timer systemd às 8h na VPS). Em produção a
 entrada pública é o túnel Cloudflare → Caddy → esta porta (AGENTS.md §3).
 
 Sem cache de consulta: o SQLite local responde em ~34 ms e recarregar a página
@@ -584,7 +584,7 @@ def index():
     if produtos.empty:
         return render_template("aviso.html",
                                mensagem="Banco ainda sem produtos. A primeira coleta da VPS preenche.",
-                               detalhe="Coleta diária às 20h (horário de Brasília).")
+                               detalhe="Coleta diária às 8h (horário de Brasília).")
     resumo = dados.resumo(produtos, coletas)
     ativos = produtos[produtos["ativo"]]
     filtrado = dados.filtrar(ativos, **_filtros(request.args))

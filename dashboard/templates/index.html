@@ -6,7 +6,7 @@
 </header>
 
 {% if status.vazio %}
-<p class="info">Nenhuma coleta registrada ainda. A coleta roda 1×/dia às 20h (horário de Brasília).</p>
+<p class="info">Nenhuma coleta registrada ainda. A coleta roda 1×/dia às 8h (horário de Brasília).</p>
 {% elif status.ok %}
 <p class="status">Última coleta: {{ status.quando }} (Brasília){% if status.relativo %} — {{ status.relativo }}{% endif %} · status <strong>ok</strong></p>
 {% else %}
