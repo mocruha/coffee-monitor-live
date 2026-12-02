@@ -354,7 +354,7 @@ def test_status_fala_com_quem_visita_e_nao_com_quem_opera(banco, monkeypatch):
 
     assert "(VPS)" not in pagina
     assert "journalctl" not in pagina
-    assert "Coleta diária às 20h" not in pagina
+    assert "Coleta diária às 8h" not in pagina
     assert "há " in pagina or "agora" in pagina
 
 

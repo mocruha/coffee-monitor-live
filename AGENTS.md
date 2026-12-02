@@ -9,7 +9,7 @@
 
 Construir e manter um sistema de monitoramento de preços e modelos de **cafés em grãos** vendidos exclusivamente no site do **Casa Santa Luzia** (`santaluzia.com.br`). O sistema deve:
 
-- Coletar dados **uma vez por dia** (20h, horário de Brasília).
+- Coletar dados **uma vez por dia** (8h, horário de Brasília).
 - **Extrair tudo a partir da página de listagem** (cards de produto), sem acessar páginas de detalhes.
 - Armazenar histórico de preços para calcular variações.
 - Disponibilizar um **dashboard web** com filtros por peso, marca, preço, R$/kg e promoção.
@@ -21,7 +21,7 @@ Construir e manter um sistema de monitoramento de preços e modelos de **cafés 
 Tudo roda numa única VPS, com os componentes acoplados **apenas pelo banco
 SQLite** (§6). Dependências e versões: `requirements.txt` / `requirements-dev.txt`.
 
-- Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **systemd user timer na VPS** (20h), sem estado local além do banco.
+- Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **systemd user timer na VPS** (8h), sem estado local além do banco.
 - Persistência: **SQLite** (`~/.local/share/coffee-monitor/coffee.db`), **SQLAlchemy 2.x** sobre o `sqlite3` da stdlib. Concorrência por PRAGMA `journal_mode=WAL` + `busy_timeout` (`scrapers/base.py`). `DATABASE_URL` é segredo, nunca no código (§7.5).
 - Dashboard: **Flask + waitress + htmx + Plotly** em `127.0.0.1:8401`, público, sem login, **somente leitura**, sem cache (cada request relê o banco). Entrada externa: túnel **Cloudflare** → **Caddy** em `127.0.0.1:8080` (TLS na borda; nenhuma porta aberta na VPS).
 - Sem psycopg, sem Postgres no repo: a migração do histórico Neon→SQLite foi executada em 30/11/2026 e a fonte apagada (o script vive no Git, não mais no working tree). Sem Streamlit, sem Airflow, sem APScheduler, sem Playwright.
@@ -180,8 +180,8 @@ coffee-monitor-live/
 
 ### 7.3 Agendamento — systemd user timer (VPS)
 
-Coleta **1x/dia às 20h** de Brasília: `coffee-monitor-coleta.timer`
-(`OnCalendar=*-*-* 20:00:00 America/Sao_Paulo`, `Persistent=true`) dispara
+Coleta **1x/dia às 8h** de Brasília: `coffee-monitor-coleta.timer`
+(`OnCalendar=*-*-* 08:00:00 America/Sao_Paulo`, `Persistent=true`) dispara
 `coffee-monitor-coleta.service` (`Type=oneshot`,
 `python -m scrapers.santa_luzia`). Disparo manual:
 `systemctl --user start coffee-monitor-coleta.service`.
@@ -238,7 +238,7 @@ Concluído:
 - [x] Painel web **Flask + htmx + Plotly** publicado em
       `https://coffee-monitor.mogus.fyi/` (túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`).
 - [x] Migração do histórico Neon→SQLite (executada em 30/11/2026: 92 produtos, 2.714 preços, 54 coletas).
-- [x] Coleta diária como `coffee-monitor-coleta.timer` (20h America/Sao_Paulo) na VPS.
+- [x] Coleta diária como `coffee-monitor-coleta.timer` (8h America/Sao_Paulo) na VPS.
 - [x] Streamlit Community Cloud desativado e Neon apagado (30/11/2026) — sem rollback externo; a rede de segurança passa a ser o próprio arquivo na VPS (sem backup, decisão vigente do dono).
 
 Em aberto:
