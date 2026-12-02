@@ -144,18 +144,19 @@ def _na_faixa(serie: pd.Series, faixa: tuple[float, float] | None) -> pd.Series:
 
 
 def opcoes_produto(produtos: pd.DataFrame) -> list[tuple[int, str]]:
-    """(produto_id, rótulo) para o selectbox do gráfico — nunca repete rótulo.
+    """(produto_id, rótulo) do seletor do gráfico — com peso e nunca repetido.
 
     `nome` não é único no schema (a chave é a `url`); na listagem real há dois
-    pares de homônimos. Sem desambiguar, o selectbox mostra a mesma etiqueta
-    duas vezes e o histórico do segundo produto fica inalcançável.
+    pares de homônimos. O peso entra em **todo** rótulo porque o mesmo café é
+    vendido em 250 g e 1 kg com nome idêntico ou quase; sem ele, escolher no
+    seletor é adivinhação. Se nome e peso ainda colidirem, o sufixo `#id`
+    fecha o empate.
     """
-    contagem = produtos["nome"].value_counts()
-    rotulos = [
-        f"{linha['nome']} · {formatar_peso(linha['peso_g'])}"
-        if contagem[linha["nome"]] > 1 else linha["nome"]
-        for _, linha in produtos.iterrows()
-    ]
+    rotulos = []
+    for _, linha in produtos.iterrows():
+        peso = formatar_peso(linha["peso_g"])
+        rotulos.append(f"{linha['nome']} · {peso}" if peso != "peso não informado"
+                       else linha["nome"])
     repetidos = {r for r in rotulos if rotulos.count(r) > 1}  # mesmo nome e mesmo peso
     ids = [int(i) for i in produtos["produto_id"]]
     return [
@@ -274,6 +275,12 @@ def agregar_periodo(historico: pd.DataFrame, granularidade: str) -> pd.DataFrame
         periodo=historico["data_local"].dt.tz_localize(None).dt.to_period(regra).dt.start_time
     )
     agregado = com_periodo.groupby("periodo")[["preco", "preco_kg"]].mean().reset_index()
+    # `em_promocao` é booleana: média de flag não significa nada. O período
+    # entra como promoção se **qualquer** dia dele estiver (any) — é o que o
+    # gráfico usa para marcar os pontos em oferta.
+    if "em_promocao" in com_periodo:
+        promo = com_periodo.groupby("periodo")["em_promocao"].any().reset_index()
+        agregado = agregado.merge(promo, on="periodo")
     if granularidade == "Dia":
         agregado["periodo"] = agregado["periodo"].dt.date
     return agregado

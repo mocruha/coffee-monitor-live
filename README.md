@@ -18,7 +18,7 @@ Especificação, modelo de dados e limites de requisição: [`AGENTS.md`](AGENTS
 
 - **Visão geral** (home): KPIs do catálogo e cinco cards — maiores quedas, maiores altas, **mais perto do piso histórico**, promoções ativas e novidades; a situação da última coleta fica na barra de status.
 - **Tabela**: filtros por marca, peso, preço, R$/kg, promoção e busca por nome (htmx, sem recarregar a página); colunas de preço atual, preço anterior, variação (▲/▼ com cor), **"acima do piso"** e **R$/kg** — este último para comparar embalagens de 250 g com 1 kg sem se enganar.
-- **Evolução de preço**: série de um produto por vez, com granularidade dia/semana/mês e métrica pacote/quilo. O seletor abre em "Selecione" e lista apenas cafés com pelo menos duas coletas em dias distintos (o mínimo para plotar).
+- **Evolução de preço**: série de um produto por vez, com granularidade dia/semana/mês e métrica pacote/quilo. O seletor já abre no café de maior movimento, o gráfico marca o **piso histórico** (linha tracejada) e os dias em **promoção** (losango), e só entram cafés com pelo menos duas coletas em dias distintos (o mínimo para plotar).
 - **Somente leitura**: o painel nunca escreve no banco; cada recarga relê o SQLite (sem cache).
 
 ## Arquitetura
