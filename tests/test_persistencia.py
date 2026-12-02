@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from conftest import PESOS_CONHECIDOS
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from scrapers import models, persistencia
@@ -28,6 +28,36 @@ def _utc(valor: datetime) -> datetime:
 
 def contar(session: Session, modelo) -> int:
     return session.scalar(select(func.count()).select_from(modelo)) or 0
+
+
+# --------------------------------------------------------------------------
+# schema: coluna nova em banco que já existe
+# --------------------------------------------------------------------------
+
+def test_criar_schema_adiciona_origem_em_banco_antigo(engine):
+    """O banco da VPS foi criado sem `origem`: create_all não altera tabela, o ALTER sim."""
+    with engine.begin() as conexao:
+        conexao.execute(text("ALTER TABLE produtos DROP COLUMN origem"))
+
+    models.criar_schema(engine)
+
+    with engine.begin() as conexao:
+        colunas = {c["name"] for c in inspect(conexao).get_columns("produtos")}
+    assert "origem" in colunas
+
+
+def test_origem_e_marca_gravadas(session, cards):
+    persistencia.persistir(session, cards, MOMENTO)
+    session.commit()
+
+    com_origem = session.scalar(
+        select(func.count()).select_from(models.Produto).where(models.Produto.origem.isnot(None))
+    )
+    assert com_origem == 50  # 1 produto não tem Origem no catálogo
+
+    santo_grao = session.scalar(select(models.Produto).where(models.Produto.marca == "Santo Grão"))
+    assert santo_grao.origem == "Brasil"
+    assert santo_grao.torra == "média"
 
 
 # --------------------------------------------------------------------------

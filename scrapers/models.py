@@ -3,6 +3,8 @@
 Diferenças em relação ao schema original do AGENTS.md (§6), aprovadas na revisão:
 - `produtos.ativo` + `produtos.ultima_visao`: produto que sai da listagem fica
   inativo, sai da tabela principal e mantém todo o histórico de preços.
+- `produtos.origem`: vem do cache Apollo da listagem (`extractors.extrair_metadados`);
+  coluna nova em 12/2026, adicionada ao banco existente por `criar_schema`.
 - `coletas`: uma linha por execução, para auditar falhas e coletas vazias.
 - Datas em UTC (texto naive-UTC no SQLite; lidas de volta com `utc=True`).
   O painel converte para America/Sao_Paulo na exibição.
@@ -26,6 +28,8 @@ from sqlalchemy import (
     Integer,
     String,
     func,
+    inspect,
+    text,
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -41,6 +45,7 @@ class Produto(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     nome: Mapped[str] = mapped_column(String, nullable=False)
     marca: Mapped[str | None] = mapped_column(String, nullable=True)
+    origem: Mapped[str | None] = mapped_column(String, nullable=True)
     url: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     peso_g: Mapped[int | None] = mapped_column(Integer, nullable=True)
     torra: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -100,5 +105,14 @@ class Coleta(Base):
 
 
 def criar_schema(engine: Engine) -> None:
-    """Aplica o schema (idempotente)."""
+    """Aplica o schema (idempotente).
+
+    `create_all` cria as tabelas que faltam mas NÃO altera as que já existem,
+    então coluna nova precisa do `ALTER TABLE` abaixo — sem ele a primeira
+    coleta na VPS (banco de antes da coluna) falha no upsert.
+    """
     Base.metadata.create_all(engine)
+    with engine.begin() as conexao:
+        colunas = {c["name"] for c in inspect(conexao).get_columns("produtos")}
+        if "origem" not in colunas:
+            conexao.execute(text("ALTER TABLE produtos ADD COLUMN origem VARCHAR"))
