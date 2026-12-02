@@ -230,9 +230,9 @@ def _extremo(extremo: tuple[str, float] | None, sinal: int, vazio: str) -> dict:
 
 def _kpis(resumo: dict) -> list[dict]:
     queda = _extremo(resumo["maior_queda"], sinal=-1,
-                     vazio="Nenhum preço caiu entre as duas últimas coletas")
+                     vazio="Nenhum preço caiu nos últimos 7 dias")
     alta = _extremo(resumo["maior_alta"], sinal=+1,
-                    vazio="Nenhum preço subiu entre as duas últimas coletas")
+                    vazio="Nenhum preço subiu nos últimos 7 dias")
     # "—" sem explicação é um mistério; o motivo ficava só no `title`, que não
     # existe em touch. Vira texto pequeno embaixo do valor.
     for k in (queda, alta):
@@ -276,7 +276,7 @@ def _itens_variacoes(df: pd.DataFrame) -> list[dict]:
         {**_item_base(l),
          "destaque": Markup(f'<span class="{_classe_variacao(l["variacao_pct"])}">'
                             f'{esc(dados.formatar_pct(l["variacao_pct"]))}</span>'),
-         "detalhe": Markup(f'{esc(dados.formatar_brl(l["preco_anterior"]))} → '
+         "detalhe": Markup(f'{esc(dados.formatar_brl(l["preco_referencia"]))} → '
                            f'<strong>{esc(dados.formatar_brl(l["preco"]))}</strong>')}
         for _, l in df.iterrows()
     ]
@@ -319,9 +319,9 @@ def _cards_visao(produtos: pd.DataFrame) -> list[dict]:
     ]
     return [
         _card("Maiores quedas", _itens_variacoes(blocos["quedas"]),
-              "Nenhuma queda entre as duas últimas coletas."),
+              "Nenhuma queda nos últimos 7 dias."),
         _card("Maiores altas", _itens_variacoes(blocos["altas"]),
-              "Nenhuma alta entre as duas últimas coletas."),
+              "Nenhuma alta nos últimos 7 dias."),
         _card("Mais perto do piso", _itens_piso(blocos["perto_piso"]),
               "Sem histórico suficiente para calcular o piso."),
         _card(f"Promoções ativas ({len(blocos['promocoes'])})", promocoes,
@@ -382,7 +382,7 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
             "marca": l["marca"] or "—",
             "peso": dados.formatar_peso(l["peso_g"]),
             "preco": dados.formatar_brl(l["preco"]),
-            "anterior": dados.formatar_brl(l["preco_anterior"]),
+            "referencia": dados.formatar_brl(l["preco_referencia"]),
             "variacao": l["variacao_txt"],
             "classe": _classe_variacao(l["variacao_pct"]),
             "piso": _fmt_piso(l["pct_sobre_piso"]),
@@ -405,28 +405,33 @@ def _contexto_tabela(filtrado: pd.DataFrame, ativos: pd.DataFrame, args) -> dict
         coluna("Marca"),
         coluna("Peso", "Peso"),
         coluna("Preço", "Preço"),
-        coluna("Preço anterior"),
+        coluna("Preço de referência"),
         {**coluna("Variação", "Variação"),
-         "ajuda": "Contra a coleta anterior registrada (pode ser de mais de um dia atrás)"},
+         "ajuda": "Contra a coleta de até 7 dias atrás (ou a primeira aparição, para cafés novos)"},
         {"titulo": "Acima do piso",
          "ajuda": "Quanto o preço atual está acima do menor preço já registrado deste produto "
                   "(o piso inclui preços promocionais)"},
         coluna("R$/kg", "R$/kg"),
         coluna("Promo"),
     ]
-    # Avisa quando a variação compara dias não consecutivos (houve dia sem coleta).
-    lacuna = ""
+    # Café novo compara com a própria primeira aparição: quando o filtro mistura
+    # os dois casos, o caption não pode cravar uma data única.
+    janela = ""
     if not filtrado.empty:
-        lacuna_h = (
-            pd.to_datetime(filtrado["data_coleta"], utc=True)
-            - pd.to_datetime(filtrado["data_anterior"], utc=True)
-        ).dt.total_seconds() / 3600
-        longe = filtrado["variacao_pct"].notna() & lacuna_h.gt(36)
-        if longe.any():
-            lacuna = (f"{int(longe.sum())} produto(s) comparam com uma coleta de mais de um dia "
-                      "atrás (houve dia sem coleta).")
+        datas = (pd.to_datetime(filtrado["data_referencia"], utc=True)
+                 .dt.tz_convert(dados.FUSO).dropna().dt.strftime("%d/%m/%Y").unique())
+        com_referencia = filtrado["data_referencia"].notna()
+        so_primeira = (com_referencia.any()
+                       and filtrado.loc[com_referencia, "referencia_e_primeira"].all())
+        if len(datas) == 1 and not so_primeira:
+            janela = f"Variação contra a coleta de {datas[0]} (a mais recente com pelo menos 7 dias)."
+        elif len(datas) == 1:
+            janela = f"Variação desde a primeira aparição ({datas[0]})."
+        else:
+            janela = ("Variação contra a coleta de até 7 dias atrás; cafés mais novos comparam "
+                      "com a primeira aparição.")
     return {"linhas": linhas, "cabecalhos": cabecalhos,
-            "n": len(filtrado), "m": len(ativos), "lacuna": lacuna,
+            "n": len(filtrado), "m": len(ativos), "janela": janela,
             "faixas_invertidas": _faixas_invertidas(args),
             # a data da coleta saiu da tabela (era repetida em toda linha); continua
             # visível como caption — o max cobre o caso de filtro que mistura dias

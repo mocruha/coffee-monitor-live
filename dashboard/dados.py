@@ -9,10 +9,11 @@ que varre este arquivo por isso:
 A connection string vem da variável de ambiente `DATABASE_URL`, resolvida por
 `scrapers/base.py` (SQLite em produção).
 
-A variação é calculada com o `LAG` dentro de uma CTE sobre o histórico completo e
-só depois filtrada para o snapshot mais recente. Se o filtro viesse antes do
-`LAG`, cada produto apareceria uma única vez e a coluna de variação voltaria
-`NULL` inteira — sem erro nenhum (ver AGENTS.md §6).
+A variação compara o preço atual com a **última coleta de pelo menos 7 dias
+atrás** (ou com a primeira aparição, para cafés mais novos), calculada em SQL
+antes do filtro do snapshot mais recente. Se o filtro viesse antes, cada
+produto apareceria uma única vez e não haveria com o que comparar — sem erro
+nenhum (ver AGENTS.md §6).
 """
 
 from __future__ import annotations
@@ -28,15 +29,38 @@ from scrapers import base, config
 FUSO = ZoneInfo(config.TZ_EXIBICAO)
 
 CONSULTA_ATUAL = """
-WITH historico AS (
+WITH corte AS (
+    -- a janela é relativa à coleta mais recente, não ao relógio do servidor
+    SELECT datetime((SELECT MAX(data_coleta) FROM precos), '-7 days') AS limite
+),
+referencia AS (
+    -- última coleta de cada produto com pelo menos 7 dias: é a base da variação
+    SELECT produto_id, preco, data_coleta
+    FROM (
+        SELECT produto_id, preco, data_coleta,
+               ROW_NUMBER() OVER (PARTITION BY produto_id ORDER BY data_coleta DESC) AS posicao
+        FROM precos
+        WHERE datetime(data_coleta) <= (SELECT limite FROM corte)
+    )
+    WHERE posicao = 1
+),
+primeira AS (
+    -- fallback para cafés com menos de 7 dias de histórico: a primeira aparição
+    SELECT produto_id, preco, data_coleta
+    FROM (
+        SELECT produto_id, preco, data_coleta,
+               ROW_NUMBER() OVER (PARTITION BY produto_id ORDER BY data_coleta) AS posicao
+        FROM precos
+    )
+    WHERE posicao = 1
+),
+historico AS (
     SELECT produto_id,
            data_coleta,
            preco,
            preco_original,
            em_promocao,
            ROW_NUMBER() OVER (PARTITION BY produto_id ORDER BY data_coleta DESC) AS posicao,
-           LAG(preco) OVER (PARTITION BY produto_id ORDER BY data_coleta) AS preco_anterior,
-           LAG(data_coleta) OVER (PARTITION BY produto_id ORDER BY data_coleta) AS data_anterior,
            -- piso histórico: MIN() na CTE, ANTES do filtro posicao = 1.
            -- Depois do filtro cada produto teria uma linha só e o piso seria o preço de hoje.
            MIN(preco) OVER (PARTITION BY produto_id) AS preco_piso,
@@ -56,12 +80,14 @@ SELECT p.id            AS produto_id,
        h.preco_original   AS preco_original,
        h.em_promocao      AS em_promocao,
        h.data_coleta      AS data_coleta,
-       h.preco_anterior   AS preco_anterior,
-       h.data_anterior    AS data_anterior,
+       COALESCE(r.preco, f.preco)           AS preco_referencia,
+       COALESCE(r.data_coleta, f.data_coleta) AS data_referencia,
        h.preco_piso       AS preco_piso,
        h.primeira_visao   AS primeira_visao
 FROM historico h
 JOIN produtos p ON p.id = h.produto_id
+LEFT JOIN referencia r ON r.produto_id = h.produto_id
+LEFT JOIN primeira f ON f.produto_id = h.produto_id
 WHERE h.posicao = 1
 """
 
@@ -201,11 +227,22 @@ def carregar_produtos(engine: Engine | None = None) -> pd.DataFrame:
         return df
 
     df["preco_por_kg"] = (df["preco"] / df["peso_g"] * 1000).round(2)
-    tem_anterior = df["preco_anterior"].notna() & (df["preco_anterior"] > 0)
+    # Referência = última coleta com pelo menos 7 dias (ou a primeira aparição,
+    # para cafés mais novos). Quando a referência é a própria coleta atual —
+    # produto com uma coleta só —, não há variação a medir.
+    mesma_coleta = df["data_referencia"].isna() | (df["data_referencia"] == df["data_coleta"])
+    df.loc[mesma_coleta, ["preco_referencia", "data_referencia"]] = pd.NA
+    # referência == primeira aparição: café novo, compara "desde que apareceu"
+    df["referencia_e_primeira"] = (
+        df["data_referencia"].notna()
+        & (pd.to_datetime(df["data_referencia"], utc=True)
+           == pd.to_datetime(df["primeira_visao"], utc=True))
+    )
+    tem_referencia = df["preco_referencia"].notna() & (df["preco_referencia"] > 0)
     df["variacao_pct"] = pd.NA
-    df.loc[tem_anterior, "variacao_pct"] = (
-        100 * (df.loc[tem_anterior, "preco"] - df.loc[tem_anterior, "preco_anterior"])
-        / df.loc[tem_anterior, "preco_anterior"]
+    df.loc[tem_referencia, "variacao_pct"] = (
+        100 * (df.loc[tem_referencia, "preco"] - df.loc[tem_referencia, "preco_referencia"])
+        / df.loc[tem_referencia, "preco_referencia"]
     ).round(2)
     # quanto o preço de hoje está acima do menor preço já registrado para o produto
     com_piso = df["preco_piso"] > 0

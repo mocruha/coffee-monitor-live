@@ -108,7 +108,7 @@ Banco: `~/.local/share/coffee-monitor/coffee.db` na VPS. Schema autoritativo:
   gravação nem na migração). Conversão para `America/Sao_Paulo` **apenas na
   exibição** do dashboard.
 - `preco_por_kg` **não é coluna**: calcula-se `preco / peso_g * 1000` no dashboard.
-- **Variação (LAG):** calcule o `LAG` numa CTE sobre o histórico completo e só depois filtre o snapshot mais recente — filtrar antes devolve `NULL` em toda a coluna de variação, sem erro. Padrão: `dashboard/dados.py::CONSULTA_ATUAL`; regressão: `tests/test_dashboard_dados.py::test_carregar_produtos_traz_variacao`.
+- **Variação (janela de 7 dias):** preço atual contra a **última coleta com pelo menos 7 dias** (CTEs `corte`/`referencia`), calculada sobre o histórico completo e só então filtrada para o snapshot mais recente — filtrar antes deixaria a coluna inteira `NULL`, sem erro. Café com menos de 7 dias de histórico compara com a **primeira aparição** (`referencia_e_primeira`); com uma coleta só, a variação é `NULL`. Padrão: `dashboard/dados.py::CONSULTA_ATUAL`; regressões: `test_variacao_usa_janela_de_sete_dias`, `test_variacao_fallback_para_a_primeira_aparicao`, `test_carregar_produtos_traz_variacao`.
 
 ---
 
@@ -142,7 +142,7 @@ coffee-monitor-live/
 │   ├── conftest.py               # engine SQLite temporário por teste
 │   ├── test_extractors.py        # parsing e regressão de layout
 │   ├── test_persistencia.py      # gravação, guarda de sanidade, auditoria
-│   ├── test_dashboard_dados.py   # variação (LAG), somente leitura, resumo
+│   ├── test_dashboard_dados.py   # variação (janela de 7 dias), somente leitura, resumo
 │   ├── test_dashboard_app.py     # painel Flask via test_client()
 │   ├── test_santa_luzia.py       # integração offline do entry point
 │   └── fixtures/                 # 8 páginas reais + snapshot dos 51 produtos
