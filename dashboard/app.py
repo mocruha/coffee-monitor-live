@@ -552,10 +552,17 @@ def _contexto_evolucao(filtrado: pd.DataFrame, args) -> dict:
                          font_color="#e7e5e4", showlegend=False, dragmode=False,
                          hoverlabel=dict(bgcolor="#292524", bordercolor="#57534e",
                                          font_color="#e7e5e4"))
-    ctx["grafico"] = Markup(figura.to_html(
+    # `js-plotly-plot` já no markup: o htmx reaplica class/style do HTML da
+    # resposta (`attributesToSettle`) depois de rodar os scripts do swap. Sem a
+    # classe no HTML, o settle apaga a que o Plotly acabou de adicionar e o CSS
+    # deixa de posicionar as camadas SVG — piso e títulos de eixo caem abaixo do
+    # painel (regressão vista no navegador em dez/2026).
+    grafico = figura.to_html(
         full_html=False, include_plotlyjs=False, div_id="grafico-evolucao",
         config={"displayModeBar": False, "displaylogo": False, "responsive": True,
-                "scrollZoom": False}))
+                "scrollZoom": False}).replace(
+                    'class="plotly-graph-div"', 'class="plotly-graph-div js-plotly-plot"', 1)
+    ctx["grafico"] = Markup(grafico)
     return ctx
 
 
