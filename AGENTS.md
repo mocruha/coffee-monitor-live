@@ -135,45 +135,7 @@ Banco: `~/.local/share/coffee-monitor/coffee.db` na VPS. Schema autoritativo:
 
 ### 7.1 Estrutura de diretórios
 
-```text
-coffee-monitor-live/
-├── .github/
-│   └── workflows/
-│       └── testes.yml            # pytest em SQLite (sem service container)
-├── scrapers/
-│   ├── __init__.py
-│   ├── base.py                   # conexão com o banco (única fonte de DATABASE_URL; PRAGMAs SQLite)
-│   ├── config.py                 # alvo, limites do §5
-│   ├── fetch.py                  # cliente HTTPX + robots.txt + delay + backoff
-│   ├── extractors.py             # parsing da listagem (§4: cards + cache Apollo)
-│   ├── models.py                 # SQLAlchemy: produtos, precos, coletas
-│   ├── persistencia.py           # guarda de sanidade + upsert + auditoria
-│   └── santa_luzia.py            # entry point: coleta e grava  (python -m scrapers.santa_luzia)
-├── dashboard/
-│   ├── __init__.py
-│   ├── app.py                    # entry point do painel Flask (python -m dashboard.app)
-│   ├── dados.py                  # consultas de leitura
-│   ├── templates/                # base, index, _tabela, _evolucao, aviso
-│   └── static/                   # htmx.min.js (plotly.js vem do pacote, por rota)
-├── scripts/
-│   └── validar_parser.py         # diagnóstico ao vivo, sem gravar
-├── tests/
-│   ├── conftest.py               # engine SQLite temporário por teste
-│   ├── test_extractors.py        # parsing e regressão de layout
-│   ├── test_persistencia.py      # gravação, guarda de sanidade, auditoria
-│   ├── test_dashboard_dados.py   # variação (janela de 7 dias), somente leitura, resumo
-│   ├── test_dashboard_app.py     # painel Flask via test_client()
-│   ├── test_santa_luzia.py       # integração offline do entry point
-│   └── fixtures/                 # 8 páginas reais + snapshot dos 51 produtos
-├── docs/                         # revisão do dashboard, plano de melhorias, imagens
-├── .env.example
-├── .gitignore
-├── requirements.txt              # runtime (scraper + painel)
-├── requirements-dev.txt          # pytest
-├── pytest.ini
-├── README.md
-└── AGENTS.md
-```
+Ver `README.md` e a árvore do repositório (`scrapers/`, `dashboard/`, `scripts/`, `tests/`).
 
 ### 7.2 Desenvolvimento do Scraper
 
@@ -232,22 +194,11 @@ Testes, coleta, diagnóstico e dashboard: `README.md` (§Rodando localmente, §O
 
 ## 10. Estado do projeto
 
-Concluído:
-
-- [x] Arquitetura de coleta + painel com o modelo de dados da §6 — desde
-      novembro/2026 tudo numa única VPS com SQLite (antes: Actions + Neon + Streamlit).
-- [x] Scraper completo: `scrapers/{base,config,fetch,extractors,models,persistencia,santa_luzia}.py`.
-- [x] Suíte de testes offline (SQLite por teste) + 1 teste de rede opt-in; o CI roda a mesma suíte.
-- [x] Painel web **Flask + htmx + Plotly** publicado em
-      `https://coffee-monitor.mogus.fyi/` (túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`).
-- [x] Migração do histórico Neon→SQLite (executada em 30/11/2026: 92 produtos, 2.714 preços, 54 coletas).
-- [x] Coleta diária como `coffee-monitor-coleta.timer` (8h America/Sao_Paulo) na VPS.
-- [x] Streamlit Community Cloud desativado e Neon apagado (30/11/2026) — sem rollback externo; a rede de segurança passa a ser o próprio arquivo na VPS (sem backup, decisão vigente do dono).
+Em operação desde novembro/2026 numa única VPS com SQLite (coleta diária via `coffee-monitor-coleta.timer` às 8h BRT e painel Flask em `https://coffee-monitor.mogus.fyi/` via túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`). Neon e Streamlit foram desativados em 30/11/2026 (sem rollback externo; o arquivo SQLite na VPS é a única cópia, decisão vigente do dono).
 
 Em aberto:
 
-- [ ] Acompanhar as primeiras execuções do timer (`journalctl --user -u coffee-monitor-coleta`)
-      e a tabela `coletas` para confirmar a estabilidade da coleta diária na VPS.
+- [ ] Acompanhar as primeiras execuções do timer (`journalctl --user -u coffee-monitor-coleta`) e a tabela `coletas` para confirmar a estabilidade da coleta diária na VPS.
 - [ ] Triar os itens de melhoria em `docs/plano-melhorias-dashboard-outubro-2026.md`.
 
 ---
@@ -263,5 +214,5 @@ Recon ao vivo; o essencial também está no docstring de `scrapers/config.py`.
 
 ## 12. Git
 
-- Branch `<agente>/<tipo>/<resumo>` (`opencode/feat/...`; `omp` foi aposentado), derivada da `main`.
-- PR via `gh` para a `main`, sem merge; agente nunca faz force-push nem push direto na `main`.
+- Branch derivada da `main` usando o prefixo do harness ativo (`pi/`, `oc/` ou `agy/`).
+- PR para a `main` sem merge; agente nunca faz force-push nem push direto na `main`.
