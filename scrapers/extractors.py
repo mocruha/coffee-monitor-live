@@ -1,26 +1,27 @@
 """Extração dos dados a partir da PÁGINA DE LISTAGEM (AGENTS.md §4).
 
 Regra de ouro: tudo vem da página de listagem. Nenhuma função aqui acessa
-página de detalhe de produto — inclusive marca, origem e torra, que a VTEX
-já embute na própria listagem (ver `extrair_metadados`).
+página de detalhe de produto.
 
-Recon de 13/10/2026, contra os 51 produtos reais da categoria:
+Recon de 13/10/2026 (atualizado em 28/12/2026):
 - O PADRAO_TITULO original do AGENTS.md (ancorado, exigindo " - ") falhava em
-  38 dos 51 títulos (74%): travessão "–" em vez de hífen, títulos sem separador
-  ("Café em Grãos Acaiá Guaspari 250g") e nome com número no meio
+  38 dos 51 títulos SSR (74%): travessão "–" em vez de hífen, títulos sem
+  separador ("Café em Grãos Acaiá Guaspari 250g") e nome com número no meio
   ("Café Em Grãos Nanolote Orgânico Catiguá 1 Lobo do Serrote 250g").
   A regra abaixo — normalizar travessões e tomar o ÚLTIMO token <número><g|kg>
-  como peso — extrai peso e nome em 51/51.
-- O card expõe um único preço (sellingPrice) e, quando há promoção, o "De"
-  riscado (listPrice). Não existe preço de Pix na listagem.
-
-Recon de 02/12/2026, contra os 50 produtos ao vivo:
-- A VTEX IO server-rendered embute, junto dos cards, um cache Apollo
-  (`data-varname="__STATE__"`, JSON) com o produto inteiro: `brand`
-  (50/50), `Origem` (49/50) e `Torra` (24/50). Do mesmo bloco saem preço e
-  link — a extração DOM abaixo continua só para o card.
-- Torra/processo NÃO têm campo estruturado em processo de produção; o texto
-  livre fala em "dulçor natural", não em método colhido. Sem coluna.
+  como peso — extrai peso e nome em 100% dos títulos.
+- A VTEX IO server-rendered traz **24 produtos por página** no cache Apollo
+  embutido (`data-varname="__STATE__"`, `ROOT_QUERY.productSearch`), mas o HTML
+  SSR renderiza apenas os **8 primeiros** cards `[class*="galleryItem"]` (o
+  React hidrata os outros 16 no navegador). Por isso `extrair_cards` lê direto
+  do `__STATE__`, recuperando os 147 produtos das fixtures (vs. 51 no DOM) e
+  ~132 ativos ao vivo (vs. 48 no DOM), sem nenhuma requisição extra.
+- Produtos esgotados (`AvailableQuantity == 0`) mantêm preço antigo no
+  `commertialOffer` do `__STATE__` e são ignorados.
+- Não existe preço de Pix na listagem: há um único `Price` e, em promoção,
+  `ListPrice > Price`.
+- Marca, origem e torra estruturada vêm do próprio produto no `__STATE__`;
+  torra/processo continuam com fallback/regex no título.
 """
 
 from __future__ import annotations
@@ -30,8 +31,6 @@ import logging
 import re
 from urllib.parse import urljoin, urlsplit, urlunsplit
 
-from bs4 import BeautifulSoup
-
 from . import config
 
 log = logging.getLogger(__name__)
@@ -39,7 +38,7 @@ log = logging.getLogger(__name__)
 # Travessões/hífens tipográficos viram hífen simples antes do parsing.
 TRAVESSOES_RE = re.compile(r"\s*[\u2010-\u2015\u2212]\s*")
 
-# Bloco do cache Apollo embutido na listagem (a fonte de marca/origem/torra).
+# Bloco do cache Apollo embutido na listagem (fonte completa dos produtos).
 ESTADO_RE = re.compile(r'data-varname="__STATE__">\s*<script>(.*?)</script>', re.S)
 
 # O ÚLTIMO <número><unidade> do título é o peso (ver docstring do módulo).
@@ -54,28 +53,9 @@ TORRA_RE = re.compile(
 
 PROCESSO_RE = re.compile(r"(natural|honey|fermentado|descafeinado|pulped)", re.IGNORECASE)
 
-# "R$ 1.234,56" -> 1234.56
-PRECO_BRL_RE = re.compile(r"(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})")
-
 # Parâmetros de rastreio que não identificam o produto (a URL é a chave única).
 PARAMETROS_LIXO = {"utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
                    "gclid", "fbclid", "src", "ref", "_ga"}
-
-
-def parse_preco(texto: str | None) -> float | None:
-    """Converte o texto de preço do card ("R$ 67,00") em float. None se não houver preço.
-
-    Atenção: a VTEX fatia o preço em spans (moeda, inteiro, decimal), então o texto
-    extraído vem espaçado — "R$ 82 , 00". A normalização abaixo remove TODOS os
-    espaços antes de casar o padrão; sem ela, o preço vira None silenciosamente.
-    """
-    if not texto:
-        return None
-    normalizado = re.sub(r"\s+", "", texto.replace("\xa0", ""))
-    m = PRECO_BRL_RE.search(normalizado)
-    if not m:
-        return None
-    return float(m.group(1).replace(".", "") + "." + m.group(2))
 
 
 def parse_titulo(titulo: str | None) -> tuple[str | None, int | None]:
@@ -169,6 +149,19 @@ def _caminho(url: str | None) -> str | None:
     return urlsplit(urljoin(config.BASE_URL, url)).path.rstrip("/")
 
 
+def _metadados_produto(estado: dict, produto: dict) -> dict:
+    """Extrai marca, origem e torra estruturada de um objeto `Product` do `__STATE__`."""
+    campos: dict[str, list] = {}
+    for nome, values in _especificacoes(estado, produto.get("specificationGroups")):
+        campos.setdefault(nome, _valores(values))
+    torra = _texto_lista(campos.get("Torra"))
+    return {
+        "marca": produto.get("brand") or None,
+        "origem": _texto_lista(campos.get("Origem")),
+        "torra": torra.lower() if torra else None,
+    }
+
+
 def extrair_metadados(html: str) -> dict[str, dict]:
     """Marca, origem e torra do cache Apollo embutido na própria listagem.
 
@@ -177,8 +170,7 @@ def extrair_metadados(html: str) -> dict[str, dict]:
     `specificationGroups` —, então esses campos não dependem do título nem de
     página de detalhe (AGENTS.md §4.1 e §4.2). Chave: caminho do produto.
 
-    Sem bloco (página vazia, layout mudado) devolve dict vazio e a extração
-    dos cards segue; a falta de metadado é reportada em `extrair_cards`.
+    Sem bloco (página vazia, layout mudado) devolve dict vazio.
     """
     indice: dict[str, dict] = {}
     for bloco in ESTADO_RE.findall(html):
@@ -192,15 +184,7 @@ def extrair_metadados(html: str) -> dict[str, dict]:
                 continue
             if not produto.get("link"):
                 continue
-            campos: dict[str, list] = {}
-            for nome, values in _especificacoes(estado, produto.get("specificationGroups")):
-                campos.setdefault(nome, _valores(values))
-            torra = _texto_lista(campos.get("Torra"))
-            indice[_caminho(url_canonica(produto["link"]))] = {
-                "marca": produto.get("brand") or None,
-                "origem": _texto_lista(campos.get("Origem")),
-                "torra": torra.lower() if torra else None,
-            }
+            indice[_caminho(url_canonica(produto["link"]))] = _metadados_produto(estado, produto)
     return indice
 
 
@@ -215,30 +199,66 @@ def url_canonica(href: str | None, base: str = config.BASE_URL) -> str | None:
     return urlunsplit((partes.scheme, partes.netloc, partes.path.rstrip("/"), query, ""))
 
 
-def _texto_do(card, seletor: str) -> str | None:
-    """Texto do primeiro elemento que casa com o seletor CSS (None se ausente)."""
-    elemento = card.select_one(seletor)
-    return elemento.get_text(" ", strip=True) if elemento else None
+def _selecionar_oferta(estado: dict, produto: dict) -> tuple[bool, dict | None]:
+    """Retorna `(disponivel, commertialOffer)` para um produto do `__STATE__`.
 
-
-def extrair_produto(card) -> dict | None:
-    """Extrai um card (elemento BeautifulSoup) para dicionário.
-
-    `marca`/`origem` nascem None e são preenchidas por `extrair_cards` com os
-    metadados do cache Apollo da mesma página; `torra` fica com o valor do
-    título, que `extrair_cards` substitui pela especificação quando ela existe.
-
-    Retorna None se o card não tiver nome (card de propaganda/placeholder).
+    Sem nenhuma oferta no schema devolve `(True, None)` para que o produto siga
+    com `preco=None` e a guarda de sanidade (`GUARDA_MAX_SEM_PRECO`) alerte se
+    o formato mudar. Quando há ofertas e todas têm `AvailableQuantity <= 0`,
+    devolve `(False, None)` — produto esgotado mantém preço antigo no cache e
+    não deve entrar como disponível.
     """
-    titulo = _texto_do(card, '[class*="productName"]') or _texto_do(card, "h3")
+    chave_items = next((k for k in produto if k == "items" or k.startswith("items(")), None)
+    items = produto.get(chave_items) or [] if chave_items else []
+    ofertas: list[tuple[bool, dict]] = []
+    for ref_item in items:
+        item = _resolver(estado, ref_item)
+        if not item:
+            continue
+        for ref_seller in item.get("sellers") or []:
+            seller = _resolver(estado, ref_seller)
+            if not seller:
+                continue
+            oferta = _resolver(estado, seller.get("commertialOffer"))
+            if oferta:
+                ofertas.append((bool(seller.get("sellerDefault")), oferta))
+
+    if not ofertas:
+        return True, None
+
+    disponiveis = [(padrao, co) for padrao, co in ofertas if (co.get("AvailableQuantity") or 0) > 0]
+    if not disponiveis:
+        return False, None
+
+    escolhida = next((co for padrao, co in disponiveis if padrao), disponiveis[0][1])
+    return True, escolhida
+
+
+def _extrair_produto_state(estado: dict, produto: dict) -> dict | None:
+    """Converte um objeto `Product` do `__STATE__` no dicionário do scraper."""
+    titulo = (produto.get("productName") or "").strip()
     if not titulo:
         return None
-    link = card.select_one('a[class*="clearLink"]') or card.select_one("a[href]")
-    url = url_canonica(link.get("href") if link else None)
+    disponivel, oferta = _selecionar_oferta(estado, produto)
+    if not disponivel:
+        return None
+
+    url = url_canonica(produto.get("link"))
     nome, peso_g = parse_titulo(titulo)
-    preco = parse_preco(_texto_do(card, '[class*="sellingPrice"]'))
-    preco_original = parse_preco(_texto_do(card, '[class*="listPrice"]'))
+
+    preco = None
+    preco_original = None
+    if oferta is not None:
+        raw_preco = oferta.get("Price")
+        preco = float(raw_preco) if raw_preco is not None and raw_preco > 0 else None
+        raw_lista = oferta.get("ListPrice")
+        preco_original = float(raw_lista) if raw_lista is not None and raw_lista > 0 else None
+
     em_promocao = bool(preco_original and preco and preco_original > preco)
+    meta = _metadados_produto(estado, produto)
+    # a especificação vale mais que o título, mas o título cobre o que o
+    # catálogo não informa (ex.: DuPan diz "Torra Intensa" só no nome)
+    torra = meta["torra"] or parse_torra(nome or titulo)
     return {
         "titulo": titulo,
         "nome": nome or titulo,
@@ -247,42 +267,44 @@ def extrair_produto(card) -> dict | None:
         "preco": preco,
         "preco_original": preco_original if em_promocao else None,
         "em_promocao": em_promocao,
-        "torra": parse_torra(nome or titulo),
+        "torra": torra,
         "processo": parse_processo(nome or titulo),
-        "marca": None,
-        "origem": None,
+        "marca": meta["marca"],
+        "origem": meta["origem"],
     }
 
 
 def extrair_cards(html: str) -> list[dict]:
-    """Extrai todos os cards de produto de uma página de listagem.
+    """Extrai os produtos disponíveis de uma página de listagem via `__STATE__`.
 
-    Cada card é um `galleryItem` do resultado de busca da VTEX IO. Página sem
-    produto (fim da paginação) devolve lista vazia — é esse o critério de parada.
-
-    Marca, origem e torra vêm do cache Apollo da mesma página
-    (`extrair_metadados`), casado por caminho; sem casamento o card fica com a
-    torra do título e marca/origem em branco, e o aviso abaixo vira alarme de
-    que o bloco sumiu da página.
+    A VTEX IO renderiza apenas 8 cards `[class*="galleryItem"]` no SSR, mas
+    embute os 24 produtos completos da página em `ROOT_QUERY.productSearch`
+    dentro de `data-varname="__STATE__"`. Página vazia traz `products: []` e
+    devolve lista vazia — é esse o critério de parada da paginação.
     """
-    metadados = extrair_metadados(html)
-    soup = BeautifulSoup(html, "lxml")
     produtos = []
-    sem_metadados = 0
-    for card in soup.select('[class*="galleryItem"]'):
-        produto = extrair_produto(card)
-        if not produto:
+    encontrou_busca = False
+    for bloco in ESTADO_RE.findall(html):
+        try:
+            estado = json.loads(bloco)
+        except ValueError:
+            log.warning("bloco __STATE__ da listagem não é JSON válido")
             continue
-        extra = metadados.get(_caminho(produto["url"]))
-        if extra:
-            produto["marca"] = extra["marca"]
-            produto["origem"] = extra["origem"]
-            # a especificação vale mais que o título, mas o título cobre o que o
-            # catálogo não informa (ex.: DuPan diz "Torra Intensa" só no nome)
-            produto["torra"] = extra["torra"] or produto["torra"]
-        else:
-            sem_metadados += 1
-        produtos.append(produto)
-    if produtos and sem_metadados == len(produtos):
-        log.warning("nenhum card casou com o cache __STATE__ da página")
+        for chave, valor in estado.items():
+            if not (
+                isinstance(valor, dict)
+                and "products" in valor
+                and chave.lstrip("$").startswith("ROOT_QUERY.productSearch")
+            ):
+                continue
+            encontrou_busca = True
+            for ref in valor.get("products") or []:
+                produto_state = _resolver(estado, ref)
+                if not produto_state:
+                    continue
+                produto = _extrair_produto_state(estado, produto_state)
+                if produto:
+                    produtos.append(produto)
+    if not encontrou_busca:
+        log.warning("bloco __STATE__ sem productSearch na página")
     return produtos

@@ -80,24 +80,8 @@ def test_regex_original_do_agents_md_falhava(cards):
 
 
 # --------------------------------------------------------------------------
-# parse_preco / parse_torra / parse_processo
+# parse_torra / parse_processo
 # --------------------------------------------------------------------------
-
-@pytest.mark.parametrize(
-    "texto, esperado",
-    [
-        ("R$ 82,00", 82.0),
-        # a VTEX fatia o preço em spans: o get_text devolve espaços entre eles
-        ("R$ 82 , 00", 82.0),
-        ("R$ 1.234,56", 1234.56),
-        ("R$ 59 , 90", 59.90),
-        ("", None),
-        (None, None),
-        ("indisponível", None),
-    ],
-)
-def test_parse_preco(texto, esperado):
-    assert ex.parse_preco(texto) == esperado
 
 
 @pytest.mark.parametrize(
@@ -134,10 +118,10 @@ def test_parse_processo(titulo, esperado):
 
 def test_metadados_do_catalogo_cobrem_quase_tudo(cards):
     """Marca/origem/torra vêm do `__STATE__` embutido, não do título (AGENTS.md §4.1/§4.2)."""
-    assert sum(1 for c in cards.values() if c["marca"]) == 51, "brand existe em todos"
-    assert sum(1 for c in cards.values() if c["origem"]) == 50, "Origem só falta em 1"
-    # 25 com a especificação de torra + 3 que só o título informa (o 4º está nos dois)
-    assert sum(1 for c in cards.values() if c["torra"]) == 28
+    assert sum(1 for c in cards.values() if c["marca"]) == 147, "brand existe em todos"
+    assert sum(1 for c in cards.values() if c["origem"]) == 143, "Origem falta em 4"
+    # 89 com a especificação de torra + 5 que só o título informa (1 está nos dois)
+    assert sum(1 for c in cards.values() if c["torra"]) == 94
 
 
 def test_torra_estruturada_vem_do_catalogo(cards):
@@ -147,7 +131,7 @@ def test_torra_estruturada_vem_do_catalogo(cards):
     estruturada = [
         u for u in cards if (metadados.get(ex._caminho(u)) or {}).get("torra")
     ]
-    assert len(estruturada) == 25
+    assert len(estruturada) == 89
 
 
 def test_torra_do_catalogo_substitui_a_do_titulo(cards):
@@ -196,7 +180,7 @@ def test_resolver_ids_com_e_sem_cifrao(chave):
 
 def test_pagina_de_produtos():
     cards = ex.extrair_cards(ler_fixture("listagem_p1.html.gz"))
-    assert len(cards) == 8
+    assert len(cards) == 24
     for card in cards:
         assert card["url"].startswith("https://www.santaluzia.com.br/")
         assert card["url"].endswith("/p") or "/p" in card["url"]
@@ -209,14 +193,14 @@ def test_pagina_parcial():
 
 
 def test_pagina_vazia_e_o_criterio_de_parada():
-    """A 8ª página responde HTTP 200 com HTML normal, mas sem nenhum card."""
+    """A 8ª página responde HTTP 200 com HTML normal, mas sem nenhum produto."""
     html = ler_fixture("listagem_p8_vazia.html.gz")
     assert len(html) > 100_000  # não é uma página de erro
     assert ex.extrair_cards(html) == []
 
 
 def test_conjunto_completo_de_produtos(cards):
-    assert len(cards) == 51
+    assert len(cards) == 147
     for card in cards.values():
         assert card["nome"] and card["nome"].lower().startswith("café")
         assert card["peso_g"] in PESOS_CONHECIDOS
@@ -226,21 +210,22 @@ def test_conjunto_completo_de_produtos(cards):
 
 def test_promocao(cards):
     promo = [c for c in cards.values() if c["em_promocao"]]
-    assert len(promo) == 2
+    assert len(promo) == 9
     for card in promo:
         assert card["preco_original"] > card["preco"]
         assert card["nome"]  # nome utilizável no dashboard
 
 
 def test_titulo_sigue_informando_torra_e_processo(cards):
-    """AGENTS.md §4.2: 4 títulos dizem a torra (25 têm a especificação) e 1 o processo."""
-    assert sum(1 for c in cards.values() if ex.parse_torra(c["nome"])) == 4
-    assert sum(1 for c in cards.values() if c["processo"]) == 1
+    """AGENTS.md §4.2: 6 títulos dizem a torra (89 têm a especificação) e 2 o processo."""
+    assert sum(1 for c in cards.values() if ex.parse_torra(c["nome"])) == 6
+    assert sum(1 for c in cards.values() if c["processo"]) == 2
 
 
 def test_regressao_contra_snapshot(cards, esperado):
-    """Compara o parsing atual com o snapshot das mesmas páginas (alarme de layout)."""
-    assert set(cards) == set(esperado)
+    """Os 51 produtos históricos do SSR seguem idênticos (URL, preço e campos)."""
+    assert len(cards) == 147
+    assert set(esperado).issubset(set(cards))
     for url, referencia in esperado.items():
         atual = cards[url]
         assert atual["nome"] == referencia["nome"]
@@ -248,6 +233,47 @@ def test_regressao_contra_snapshot(cards, esperado):
         assert atual["preco"] == referencia["preco"]
         assert atual["preco_original"] == referencia["preco_original"]
         assert atual["em_promocao"] == referencia["em_promocao"]
+
+
+def test_produto_esgotado_no_state_e_ignorado():
+    """Produto com `AvailableQuantity == 0` mantém preço antigo no cache e não entra."""
+    estado = {
+        '$ROOT_QUERY.productSearch({"from":0})': {
+            "products": [{"id": "$Product:ok"}, {"id": "$Product:esgotado"}],
+        },
+        "$Product:ok": {
+            "productName": "Café Em Stock - 250g",
+            "brand": "Marca A",
+            "link": "/cafe-em-stock-250g/p",
+            'items({"filter":"ALL_AVAILABLE"})': [{"id": "Item:ok"}],
+        },
+        "Item:ok": {"sellers": [{"id": "Seller:ok"}]},
+        "Seller:ok": {"sellerDefault": True, "commertialOffer": {"id": "Offer:ok"}},
+        "Offer:ok": {"AvailableQuantity": 10, "Price": 50, "ListPrice": 60},
+        "$Product:esgotado": {
+            "productName": "Café Esgotado - 1kg",
+            "brand": "Marca B",
+            "link": "/cafe-esgotado-1kg/p",
+            'items({"filter":"ALL_AVAILABLE"})': [{"id": "Item:oos"}],
+        },
+        "Item:oos": {"sellers": [{"id": "Seller:oos"}]},
+        "Seller:oos": {"sellerDefault": False, "commertialOffer": {"id": "Offer:oos"}},
+        "Offer:oos": {"AvailableQuantity": 0, "Price": 169, "ListPrice": 169},
+    }
+    html = f'<template data-varname="__STATE__"><script>{json.dumps(estado)}</script></template>'
+
+    produtos = ex.extrair_cards(html)
+    assert len(produtos) == 1
+    assert produtos[0]["nome"] == "Café Em Stock"
+    assert produtos[0]["peso_g"] == 250
+    assert produtos[0]["preco"] == 50.0
+    assert produtos[0]["preco_original"] == 60.0
+    assert produtos[0]["em_promocao"] is True
+    assert produtos[0]["marca"] == "Marca A"
+
+
+def test_extrair_cards_html_sem_state_retorna_vazio():
+    assert ex.extrair_cards("<html><body>sem state</body></html>") == []
 
 
 def test_url_canonica_remove_rastreio():

@@ -54,25 +54,28 @@ header) → painel. Diagrama e responsabilidades: `README.md` §Arquitetura.
 
 O regex ancorado original falhava em 38/51 títulos reais; a regressão está em `tests/test_extractors.py::test_regex_original_do_agents_md_falhava`.
 
-**Fonte B — seletores do card (contrato de extração):**
+**Fonte B — cache Apollo embutido na listagem** (`data-varname="__STATE__"`, JSON):
+a VTEX IO server-rendered traz **24 produtos por página** em
+`ROOT_QUERY.productSearch`, mas o HTML SSR renderiza apenas os **8 primeiros**
+cards `[class*="galleryItem"]` (o React hidrata os outros 16 no navegador).
+Por isso `extractors.extrair_cards` lê direto do `__STATE__` (nenhuma
+requisição a mais, nenhuma página de detalhe), cobrindo:
 
-- Preço atual: span `[class*="sellingPrice"]` — **único** preço; não existe preço de Pix na listagem.
-- Preço original: span `[class*="listPrice"]`, só em promoção. `em_promocao = listPrice > sellingPrice`.
-- URL: `a.clearLink` — chave única, absoluta, sem parâmetros de rastreio.
-- Nome: span `[class*="productName"]`.
-- Card: `[class*="galleryItem"]`; **página sem cards = fim da paginação**.
+- Nome/título: `productName`.
+- URL: `link` (canonizada para absoluta, sem parâmetros de rastreio).
+- Preço atual e original: `commertialOffer.Price` e `commertialOffer.ListPrice`
+  (único preço; não existe preço de Pix na listagem). `em_promocao = ListPrice > Price`.
+- Disponibilidade: produtos com todas as ofertas em `AvailableQuantity <= 0`
+  são ignorados (a VTEX mantém preço antigo no cache para esgotados).
+- Metadados: `brand`, `Origem` e `Torra` (`specificationGroups`).
+- Página sem produtos (`products: []` em `ROOT_QUERY.productSearch`) = fim da paginação.
 
-**Fonte C — cache Apollo embutido na listagem** (`data-varname="__STATE__"`, JSON):
-traz `brand`, `Origem` e `Torra` de cada produto da **mesma** página que já
-baixamos — nenhuma requisição a mais, nenhuma página de detalhe. É lido por
-`extractors.extrair_metadados` e casado por caminho do produto. Cobertura ao vivo
-(02/12/2026, 50 produtos): marca 50/50, origem 49/50, torra 24/50.
+Armadilhas do HTML/cache VTEX:
 
-Armadilhas do HTML VTEX:
-
-1. O span `productBrand` contém o **nome do produto**, não a marca — a marca é o `brand` do cache Apollo (`extractors.extrair_metadados`); a lista manual `MARCAS_CONHECIDAS` foi aposentada.
-2. O preço vem fatiado em spans e o texto sai espaçado (`R$ 82 , 00`): remover todos os espaços antes de casar o número, senão vira `None` silenciosamente.
+1. O SSR entrega só 8 cards `[class*="galleryItem"]` por página — iterar no DOM descarta 2/3 do catálogo.
+2. O span `productBrand` do DOM contém o **nome do produto**, não a marca — a marca é o `brand` do cache Apollo.
 3. Os ids do cache vêm com `$` prefixado ao vivo e sem `$` nas capturas antigas: `extractors._resolver` testa as duas formas.
+4. A chave `items` do produto no `__STATE__` vem parametrizada (`items({"filter":"ALL_AVAILABLE"})`): casar por prefixo `items(`.
 
 ### 4.2 Atributos "difíceis" (torra, processo)
 
@@ -249,14 +252,14 @@ Em aberto:
 
 ---
 
-## 11. Fatos verificados na fonte (13/10/2026)
+## 11. Fatos verificados na fonte (13/10/2026, revisado em 28/12/2026)
 
-Recon ao vivo; o essencial também está no docstring de `scrapers/config.py`. Continua válido — a extração não mudou.
+Recon ao vivo; o essencial também está no docstring de `scrapers/config.py`.
 
-- Alvo: categoria `matinais/cafe/cafe-em-graos` (ID 25619), exclusiva de grãos — URL e ID em `config.py` (`LISTAGEM_URL`, `CATEGORIA_ID`). `robots.txt` libera a categoria e as páginas de produto.
-- **Não existe atalho JSON:** a API legada (`/api/catalog_system/pub/products/search`) responde HTTP 200 com lista vazia. A extração é por HTML.
-- Paginação: 8 itens por página; da página vazia em diante o site responde **HTTP 200 normal, sem cards** — o critério de parada é "página sem cards", não erro.
-- Seletores do card: §4.1. Números do dia (51 produtos, faixas de preço): fixtures em `tests/fixtures/`.
+- Alvo: categoria `matinais/cafe/cafe-em-graos` (ID 25619), exclusiva de grãos — URL em `config.py` (`LISTAGEM_URL`). `robots.txt` libera a categoria e as páginas de produto.
+- **Não existe atalho JSON:** a API legada (`/api/catalog_system/pub/products/search`) e a Intelligent Search REST (`/api/io/_v/api/intelligent-search/product_search/...`) respondem HTTP 200 com lista vazia. A extração é pelo HTML inicial, lendo o JSON `__STATE__` (`ROOT_QUERY.productSearch`).
+- Paginação: **24 itens por página no `__STATE__`** (o SSR só renderiza 8 cards `[class*="galleryItem"]` no DOM); da página vazia em diante o site responde **HTTP 200 normal com `products: []`** — o critério de parada é lista vazia, não erro.
+- Contrato de extração: §4.1. Números das fixtures de 13/10/2026 (147 produtos no `__STATE__`, 51 nos cards SSR): `tests/fixtures/`. Em 28/12/2026 ao vivo: 133 no `__STATE__` (132 disponíveis, 1 esgotado).
 
 ## 12. Git
 

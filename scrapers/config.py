@@ -4,10 +4,12 @@ Todos os limites de cortesia do AGENTS.md (§5) vivem aqui, em um único lugar,
 para não haver número mágico espalhado pelo código.
 
 Fatos verificados na fonte em 13/10/2026 (ver AGENTS.md §11):
-- A categoria "Café em grãos" (ID 25619) tem 51 produtos, 8 por página em 7 páginas.
-- Os cards vêm no HTML inicial (VTEX IO server-rendered): Playwright não é necessário.
-- O card NÃO expõe preço de Pix: há um único preço (sellingPrice) e, em promoção,
-  o "De" riscado (listPrice).
+- A categoria "Café em grãos" (ID 25619) traz 24 produtos por página no cache
+  `__STATE__` (147 em 7 páginas nas fixtures de 13/10/2026; ~132 ativos em 6
+  páginas em 28/12/2026). O SSR renderiza só 8 cards DOM por página.
+- Os dados completos vêm no HTML inicial (VTEX IO server-rendered, `__STATE__`): Playwright não é necessário.
+- Não existe preço de Pix na listagem: há um único `Price` e, em promoção,
+  o "De" riscado (`ListPrice`).
 - robots.txt libera a categoria e as páginas de produto.
 
 Persistência: o banco é SQLite na VPS (`~/.local/share/coffee-monitor/coffee.db`).

@@ -29,8 +29,8 @@ def test_executar_grava_e_audita(tmp_path, monkeypatch, cards):
     engine = base.criar_engine(url)
     with Session(engine) as sessao:
         assert sessao.scalar(select(models.Coleta)).status == "ok"
-        assert len(sessao.scalars(select(models.Produto)).all()) == 51
-        assert len(sessao.scalars(select(models.Preco)).all()) == 51
+        assert len(sessao.scalars(select(models.Produto)).all()) == 147
+        assert len(sessao.scalars(select(models.Preco)).all()) == 147
 
 
 def test_executar_dry_run_nao_grava(tmp_path, monkeypatch, cards):

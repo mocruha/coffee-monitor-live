@@ -22,7 +22,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 # Pesos reais da categoria — documentação de domínio, não configuração de runtime:
 # nenhum código do scraper ou do painel usa isso. Vivem aqui para os testes
 # afirmarem que o parser só produz pesos que a loja realmente vende.
-PESOS_CONHECIDOS = (150, 250, 500, 1000)
+PESOS_CONHECIDOS = (150, 200, 250, 500, 1000)
 
 
 def ler_fixture(nome: str) -> str:
@@ -31,7 +31,7 @@ def ler_fixture(nome: str) -> str:
 
 @pytest.fixture(scope="session")
 def cards() -> dict[str, dict]:
-    """Os 51 produtos reais das 7 páginas salvas (chave: URL).
+    """Os 147 produtos reais das 7 páginas salvas (chave: URL).
 
     Fixture de sessão: o parsing das páginas é idêntico em todos os testes e
     acontecia cinco vezes, uma cópia por arquivo de teste.
