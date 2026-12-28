@@ -40,15 +40,15 @@ def banco(engine, cards):
     with Session(engine) as sessao:
         persistencia.persistir(sessao, alterados, SEGUNDA)
         persistencia.registrar_coleta(sessao, iniciada_em=SEGUNDA, status="ok", paginas=8,
-                                      requisicoes=9, vistos=51, gravados=51)
+                                      requisicoes=9, vistos=147, gravados=147)
     return engine
 
 
 def test_carregar_produtos_traz_variacao(banco):
     df = dados.carregar_produtos(banco)
-    assert len(df) == 51
+    assert len(df) == 147
     # a armadilha: calcular a referência depois do filtro do snapshot devolveria nulo em tudo
-    assert df["variacao_pct"].notna().sum() == 51, "variação veio nula — a referência foi filtrada antes de calcular"
+    assert df["variacao_pct"].notna().sum() == 147, "variação veio nula — a referência foi filtrada antes de calcular"
     assert df["preco_referencia"].notna().all()
 
 
@@ -147,8 +147,8 @@ def test_resumo(banco):
     df = dados.carregar_produtos(banco)
     coletas = dados.carregar_coletas(engine=banco)
     resumo = dados.resumo(df, coletas)
-    assert resumo["ativos"] == 51
-    assert resumo["promocoes"] == 2
+    assert resumo["ativos"] == 147
+    assert resumo["promocoes"] == 9
     assert resumo["ultimo_status"] == "ok"
     assert resumo["maior_queda"][1] < 0
     # B-3: o painel também precisa saber falar de alta de preço
@@ -238,7 +238,7 @@ def test_ultima_por_dia_mantem_coleta_atrasada():
 
 def test_dias_por_produto_conta_dias_distintos(banco, cards):
     dias = dados.dias_por_produto(banco)
-    assert len(dias) == 51
+    assert len(dias) == 147
     assert set(dias.values()) == {1}  # duas coletas no mesmo dia de Brasília
     url = list(cards)[0]
     with Session(banco) as sessao:
@@ -323,7 +323,7 @@ def test_opcoes_produto_nao_colidem_com_homonimos(banco):
     df = dados.carregar_produtos(banco)
     opcoes = dados.opcoes_produto(df[df["ativo"]])
 
-    assert len(opcoes) == 51
+    assert len(opcoes) == 147
     rotulos = [rotulo for _, rotulo in opcoes]
     assert len(set(rotulos)) == len(rotulos), "rótulos repetidos: o selectbox esconde produtos"
 
@@ -407,7 +407,7 @@ def test_cards_promocoes_so_com_preco_de_lista(banco):
     df = dados.carregar_produtos(banco)
     promocoes = dados.cards(df)["promocoes"]
 
-    assert len(promocoes) == 2  # as duas promoções reais dos fixtures
+    assert len(promocoes) == 9  # as promoções reais dos fixtures
     assert (promocoes["em_promocao"]).all()
     assert (promocoes["preco_original"] > promocoes["preco"]).all()
 
@@ -481,7 +481,7 @@ def test_busca_e_texto_literal_nao_regex(banco):
     assert dados.filtrar(df, busca="(").empty
     # '+' existe em "Coffee++": a busca é literal, não regex ('+' sozinho seria "uma ou mais")
     assert len(dados.filtrar(df, busca="+")) == 2
-    assert len(dados.filtrar(df, busca="rituais")) == 4  # Expresso, Grão (2 homônimos) e Clássico
+    assert len(dados.filtrar(df, busca="rituais")) == 6
 
 
 # --- Gráfico marca dia de promoção (dez/2026) ---

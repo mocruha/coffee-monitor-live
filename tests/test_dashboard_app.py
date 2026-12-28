@@ -36,7 +36,7 @@ def banco(engine, cards):
         alterados = {**cards, urls[0]: {**cards[urls[0]], "preco": round(cards[urls[0]]["preco"] * 0.8, 2)}}
         persistencia.persistir(sessao, alterados, segunda)
         persistencia.registrar_coleta(sessao, iniciada_em=segunda, status="ok",
-                                      paginas=8, requisicoes=9, vistos=51, gravados=51)
+                                      paginas=8, requisicoes=9, vistos=147, gravados=147)
     return engine
 
 
@@ -83,9 +83,9 @@ def test_preco_unico_nao_derruba_a_pagina(banco, monkeypatch):
     assert cliente.get("/").status_code == 200
     r = cliente.get("/tabela?preco_min=82&preco_max=82")
     assert r.status_code == 200
-    # 1 cabeçalho + os 51 produtos: a faixa de valor único não filtrou nada
-    assert r.text.count("<tr") == 52
-    assert "51 de 51 ativos" in r.text
+    # 1 cabeçalho + os 147 produtos: a faixa de valor único não filtrou nada
+    assert r.text.count("<tr") == 148
+    assert "147 de 147 ativos" in r.text
 
 
 def test_metricas_mostram_queda_e_alta(banco, monkeypatch):
@@ -107,14 +107,14 @@ def test_metricas_mostram_queda_e_alta(banco, monkeypatch):
 def test_filtro_promocao(banco, monkeypatch):
     produtos = dados.carregar_produtos(banco)
     coletas = dados.carregar_coletas(engine=banco)
-    assert int((produtos["ativo"] & produtos["em_promocao"]).sum()) == 2, \
-        "o snapshot real tem 2 promoções — se isso mudou, ajuste a expectativa"
+    assert int((produtos["ativo"] & produtos["em_promocao"]).sum()) == 9, \
+        "o snapshot real tem 9 promoções — se isso mudou, ajuste a expectativa"
     cliente = _client(monkeypatch, produtos, coletas)
 
     r = cliente.get("/tabela?promo=1")
     assert r.status_code == 200
-    assert r.text.count("<tr") == 3  # cabeçalho + 2 promocionais
-    assert "2 de 51 ativos" in r.text
+    assert r.text.count("<tr") == 10  # cabeçalho + 9 promocionais
+    assert "9 de 147 ativos" in r.text
 
 
 def test_evolucao_granularidade_semana(banco, monkeypatch):
@@ -307,7 +307,7 @@ def test_card_de_promocao_tem_badge_e_link(banco, monkeypatch):
     cliente = _client(monkeypatch, produtos, coletas)
     pagina = cliente.get("/").text
 
-    assert "Promoções ativas (2)" in pagina
+    assert "Promoções ativas (9)" in pagina
     assert re.search(r'<span class="badge-promo">\d+% off</span>', pagina)
     assert re.search(r'<a href="https://www\.santaluzia\.com\.br/[^"]+" target="_blank" '
                      r'rel="noopener" class="item-nome">', pagina)
@@ -338,7 +338,7 @@ def test_tabela_diz_no_piso_em_vez_de_zero_por_cento(banco, monkeypatch):
     cliente = _client(monkeypatch, produtos, coletas)
     r = cliente.get("/tabela")
 
-    assert r.text.count(">no piso<") == 51  # todos no piso: uma queda e 50 inalterados
+    assert r.text.count(">no piso<") == 147  # todos no piso: uma queda e 146 inalterados
     assert "+0,00%" not in r.text
     assert "Preço de referência" in r.text
     # no fixture os cafés têm 2 coletas no mesmo dia: a referência é a primeira aparição

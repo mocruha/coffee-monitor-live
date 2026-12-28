@@ -53,9 +53,14 @@ def test_origem_e_marca_gravadas(session, cards):
     com_origem = session.scalar(
         select(func.count()).select_from(models.Produto).where(models.Produto.origem.isnot(None))
     )
-    assert com_origem == 50  # 1 produto não tem Origem no catálogo
+    assert com_origem == 143  # 4 produtos não têm Origem no catálogo
 
-    santo_grao = session.scalar(select(models.Produto).where(models.Produto.marca == "Santo Grão"))
+    santo_grao = session.scalar(
+        select(models.Produto).where(
+            models.Produto.url == "https://www.santaluzia.com.br/------500-720348/p"
+        )
+    )
+    assert santo_grao.marca == "Santo Grão"
     assert santo_grao.origem == "Brasil"
     assert santo_grao.torra == "média"
 
@@ -68,9 +73,9 @@ def test_primeira_gravacao(session, cards):
     resultado = persistencia.persistir(session, cards, MOMENTO)
     session.commit()
 
-    assert resultado == {"novos": 51, "atualizados": 0, "inativos": 0}
-    assert contar(session, models.Produto) == 51
-    assert contar(session, models.Preco) == 51
+    assert resultado == {"novos": 147, "atualizados": 0, "inativos": 0}
+    assert contar(session, models.Produto) == 147
+    assert contar(session, models.Preco) == 147
 
     produto = session.scalar(select(models.Produto).limit(1))
     assert produto.ativo is True
@@ -86,9 +91,9 @@ def test_segunda_gravacao_nao_duplica_produto(session, cards):
     resultado = persistencia.persistir(session, cards, depois)
     session.commit()
 
-    assert resultado == {"novos": 0, "atualizados": 51, "inativos": 0}
-    assert contar(session, models.Produto) == 51, "URL é chave única"
-    assert contar(session, models.Preco) == 102, "um snapshot por produto por coleta"
+    assert resultado == {"novos": 0, "atualizados": 147, "inativos": 0}
+    assert contar(session, models.Produto) == 147, "URL é chave única"
+    assert contar(session, models.Preco) == 294, "um snapshot por produto por coleta"
 
 
 def test_produto_ausente_vira_inativo_e_mantem_historico(session, cards):
@@ -117,7 +122,7 @@ def test_promocao_gravada(session, cards):
     session.commit()
 
     promos = session.scalars(select(models.Preco).where(models.Preco.em_promocao.is_(True))).all()
-    assert len(promos) == 2
+    assert len(promos) == 9
     for preco in promos:
         assert preco.preco_original > preco.preco
 
@@ -134,9 +139,9 @@ def test_guarda_aborta_com_poucos_produtos(session, cards):
 
 def test_guarda_aborta_em_queda_brusca(session, cards):
     persistencia.persistir(session, cards, MOMENTO)
-    session.commit()  # 51 produtos ativos
+    session.commit()  # 147 produtos ativos
 
-    quarta_parte = dict(list(cards.items())[:12])  # 12/51 = queda de 76%
+    quarta_parte = dict(list(cards.items())[:12])  # 12/147 = queda de 92%
     with pytest.raises(persistencia.GuardaViolada, match="queda"):
         persistencia.aplicar_guarda(quarta_parte, sem_preco=[], produtos_vistos=12, session=session)
 
@@ -145,8 +150,8 @@ def test_guarda_aceita_variacao_pequena(session, cards):
     persistencia.persistir(session, cards, MOMENTO)
     session.commit()
 
-    quase_todos = dict(list(cards.items())[:45])  # queda de 12%
-    persistencia.aplicar_guarda(quase_todos, sem_preco=[], produtos_vistos=45, session=session)
+    quase_todos = dict(list(cards.items())[:130])  # queda de 12%
+    persistencia.aplicar_guarda(quase_todos, sem_preco=[], produtos_vistos=130, session=session)
 
 
 def test_guarda_aborta_quando_muitos_cards_sem_preco(session, cards):
@@ -162,7 +167,7 @@ def test_separar_validos(cards):
     com_problema[url_quebrada] = {**com_problema[url_quebrada], "preco": None}
 
     validos, sem_preco = persistencia.separar_validos(com_problema)
-    assert len(validos) == 50
+    assert len(validos) == 146
     assert len(sem_preco) == 1
 
 
