@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
@@ -17,13 +20,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.0
         with:
           python-version: "3.12"
-          cache: pip
+          enable-cache: true
 
-      - name: Instalar dependências
-        run: pip install -r requirements-dev.txt
+      - name: Validar uv.lock
+        run: uv lock --check
+
+      - name: Sincronizar dependências
+        run: uv sync --frozen
 
       - name: Rodar os testes
-        run: pytest
+        run: uv run --frozen pytest
