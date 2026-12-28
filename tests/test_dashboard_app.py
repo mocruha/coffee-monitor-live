@@ -8,6 +8,7 @@ query string, filtros, produto sem peso, `/health` e plotly.js servido local.
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import datetime, timezone
 
@@ -389,3 +390,47 @@ def test_card_vazio_preenche_a_fileira(banco, monkeypatch):
     # o fixture tem queda e não tem alta: só "Maiores altas" é vazio
     assert re.search(r'<div class="card card-vazio">\s*<h3>Maiores altas</h3>', pagina)
     assert re.search(r'<div class="card">\s*<h3>Maiores quedas</h3>', pagina)
+
+
+# --- Memória do processo: engine do painel é único e não abre conexão por consulta ---
+
+def test_rotas_reutilizam_engine_e_nao_crescem_fds(banco, monkeypatch):
+    """Cada consulta reutiliza o mesmo Engine (antes abria conexão SQLite por
+    chamada e acumulava FDs/RSS com o uptime)."""
+    from scrapers import base
+
+    chamadas = []
+    original = base.criar_engine
+
+    def contar(*args, **kwargs):
+        chamadas.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(base, "criar_engine", contar)
+    monkeypatch.setenv("DATABASE_URL", str(banco.url))
+    from dashboard.app import app
+
+    app.config["TESTING"] = True
+    cliente = app.test_client()
+    assert cliente.get("/").status_code == 200
+    assert len(chamadas) == 1
+
+    def fds_do_banco() -> int:
+        alvo = banco.url.database
+        total = 0
+        for fd in os.listdir("/proc/self/fd"):
+            try:
+                if os.readlink(f"/proc/self/fd/{fd}") == alvo:
+                    total += 1
+            except OSError:
+                continue
+        return total
+
+    antes = fds_do_banco()
+    for _ in range(20):
+        assert cliente.get("/").status_code == 200
+        assert cliente.get("/tabela").status_code == 200
+        assert cliente.get("/evolucao").status_code == 200
+
+    assert len(chamadas) == 1
+    assert fds_do_banco() <= antes

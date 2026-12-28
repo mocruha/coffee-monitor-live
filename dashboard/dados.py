@@ -18,6 +18,7 @@ nenhum (ver AGENTS.md §6).
 
 from __future__ import annotations
 
+import threading
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -111,9 +112,29 @@ LIMIT :limite
 """
 
 
+_ENGINE_PADRAO: Engine | None = None
+_ENGINE_URL: str | None = None
+_ENGINE_LOCK = threading.Lock()
+
+
 def criar_engine(url: str | None = None) -> Engine:
-    """Engine de leitura (mesma fonte única de conexão do scraper)."""
-    return base.criar_engine(url)
+    """Engine de leitura reutilizada pelo painel (um por processo/URL).
+
+    Criar um Engine a cada consulta abria uma conexão SQLite que ficava retida
+    no pool (o listener de PRAGMAs de `base.criar_engine` impede o descarte),
+    acumulando RSS e file descriptors ao longo do uptime. O painel lê sempre o
+    mesmo arquivo; um único engine é thread-safe para as threads do waitress.
+    Se a URL mudar (testes), o engine anterior é descartado.
+    """
+    global _ENGINE_PADRAO, _ENGINE_URL
+    destino = (url or "").strip() or base.database_url()
+    with _ENGINE_LOCK:
+        if _ENGINE_PADRAO is None or _ENGINE_URL != destino:
+            if _ENGINE_PADRAO is not None:
+                _ENGINE_PADRAO.dispose()
+            _ENGINE_PADRAO = base.criar_engine(destino)
+            _ENGINE_URL = destino
+        return _ENGINE_PADRAO
 
 
 def _localizar(serie: pd.Series) -> pd.Series:
