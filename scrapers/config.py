@@ -83,10 +83,13 @@ GUARDA_MIN_PRODUTOS = 5
 GUARDA_QUEDA_MAX = 0.50  # aborta se perder mais de 50% dos itens da coleta anterior
 GUARDA_MAX_SEM_PRECO = 0.10  # aborta se mais de 10% dos cards vierem sem preço
 
+# --- Saída do site estático (servido pelo Caddy) ---
+SITE_DIR = Path(os.environ.get("SITE_DIR") or (Path.home() / ".local/share/coffee-monitor/site"))
+
 # --- Atributos derivados do título ---
 # Torra e processo: `scrapers/extractors.py` (TORRA_RE, PROCESSO_RE) — regex do
 # título, porque a listagem não tem campo de processo de produção. Marca, origem
-# e torra estruturada vêm do cache Apollo da listagem (`extractors.extrair_metadados`).
+# e torra estruturada vêm do cache Apollo da listagem (`extractors.extrair_cards`).
 
 # Fuso usado apenas na EXIBIÇÃO; o banco grava tudo em UTC.
 TZ_EXIBICAO = "America/Sao_Paulo"

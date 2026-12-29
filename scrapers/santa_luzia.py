@@ -79,65 +79,75 @@ def coletar(paginas_max: int = config.MAX_PAGINAS) -> tuple[dict[str, dict], dic
 
 
 def executar(url: str | None = None, paginas_max: int = config.MAX_PAGINAS,
-             dry_run: bool = False) -> int:
+             dry_run: bool = False, site_dir: Path | None = None) -> int:
     iniciada_em = persistencia.agora_utc()
     engine = base.criar_engine(url)
-    models.criar_schema(engine)
-
     try:
-        produtos, stats = coletar(paginas_max)
-    except fetch.ColetaAbortada as erro:
-        log.error("coleta abortada na rede: %s", erro)
-        with Session(engine) as session:
-            persistencia.registrar_coleta(
-                session, iniciada_em=iniciada_em, status="abortada", mensagem=str(erro)
-            )
-        return SAIDA_ABORTADA
+        models.criar_schema(engine)
 
-    validos, sem_preco = persistencia.separar_validos(produtos)
-    log.info("produtos únicos: %s (%s sem preço)", len(validos), len(sem_preco))
-
-    if dry_run:
-        log.info("--dry-run: nada será gravado")
-        for nome in sem_preco:
-            log.warning("sem preço: %s", nome)
-        print(f"\n[dry-run] {len(validos)} produtos válidos, {len(produtos)} cards, "
-              f"{stats['paginas']} páginas, {stats['requisicoes']} requisições")
-        return SAIDA_OK
-
-    with Session(engine) as session:
         try:
-            persistencia.aplicar_guarda(validos, sem_preco, len(produtos), session)
-            resultado = persistencia.persistir(session, validos, iniciada_em)
-            persistencia.registrar_coleta(
-                session, iniciada_em=iniciada_em, status="ok",
-                mensagem=f"{len(sem_preco)} cards sem preço" if sem_preco else None,
-                paginas=stats["paginas"], requisicoes=stats["requisicoes"],
-                vistos=len(produtos), gravados=len(validos),
-            )
-        except persistencia.GuardaViolada as erro:
-            session.rollback()
-            persistencia.registrar_coleta(
-                session, iniciada_em=iniciada_em, status="abortada",
-                mensagem=str(erro), paginas=stats["paginas"],
-                requisicoes=stats["requisicoes"], vistos=len(produtos),
-            )
-            log.error("GRAVAÇÃO ABORTADA: %s", erro)
+            produtos, stats = coletar(paginas_max)
+        except fetch.ColetaAbortada as erro:
+            log.error("coleta abortada na rede: %s", erro)
+            with Session(engine) as session:
+                persistencia.registrar_coleta(
+                    session, iniciada_em=iniciada_em, status="abortada", mensagem=str(erro)
+                )
             return SAIDA_ABORTADA
-        except Exception as erro:  # noqa: BLE001 - registra e repropaga
-            session.rollback()
-            persistencia.registrar_coleta(session, iniciada_em=iniciada_em, status="erro",
-                                          mensagem=str(erro))
-            log.exception("erro inesperado ao gravar")
-            return SAIDA_ERRO
 
-    log.info("coleta ok: %s novos, %s atualizados, %s inativados, %s snapshots",
-             resultado["novos"], resultado["atualizados"], resultado["inativos"], len(validos))
-    print(f"\ncoleta ok — {len(validos)} produtos gravados "
-          f"({resultado['novos']} novos, {resultado['atualizados']} atualizados, "
-          f"{resultado['inativos']} inativados) em {stats['paginas']} páginas / "
-          f"{stats['requisicoes']} requisições")
-    return SAIDA_OK
+        validos, sem_preco = persistencia.separar_validos(produtos)
+        log.info("produtos únicos: %s (%s sem preço)", len(validos), len(sem_preco))
+
+        if dry_run:
+            log.info("--dry-run: nada será gravado")
+            for nome in sem_preco:
+                log.warning("sem preço: %s", nome)
+            print(f"\n[dry-run] {len(validos)} produtos válidos, {len(produtos)} cards, "
+                  f"{stats['paginas']} páginas, {stats['requisicoes']} requisições")
+            return SAIDA_OK
+
+        with Session(engine) as session:
+            try:
+                persistencia.aplicar_guarda(validos, sem_preco, len(produtos), session)
+                resultado = persistencia.persistir(session, validos, iniciada_em)
+                persistencia.registrar_coleta(
+                    session, iniciada_em=iniciada_em, status="ok",
+                    mensagem=f"{len(sem_preco)} cards sem preço" if sem_preco else None,
+                    paginas=stats["paginas"], requisicoes=stats["requisicoes"],
+                    vistos=len(produtos), gravados=len(validos),
+                )
+            except persistencia.GuardaViolada as erro:
+                session.rollback()
+                persistencia.registrar_coleta(
+                    session, iniciada_em=iniciada_em, status="abortada",
+                    mensagem=str(erro), paginas=stats["paginas"],
+                    requisicoes=stats["requisicoes"], vistos=len(produtos),
+                )
+                log.error("GRAVAÇÃO ABORTADA: %s", erro)
+                return SAIDA_ABORTADA
+            except Exception as erro:  # noqa: BLE001 - registra e repropaga
+                session.rollback()
+                persistencia.registrar_coleta(session, iniciada_em=iniciada_em, status="erro",
+                                              mensagem=str(erro))
+                log.exception("erro inesperado ao gravar")
+                return SAIDA_ERRO
+
+        log.info("coleta ok: %s novos, %s atualizados, %s inativados, %s snapshots",
+                 resultado["novos"], resultado["atualizados"], resultado["inativos"], len(validos))
+        print(f"\ncoleta ok — {len(validos)} produtos gravados "
+              f"({resultado['novos']} novos, {resultado['atualizados']} atualizados, "
+              f"{resultado['inativos']} inativados) em {stats['paginas']} páginas / "
+              f"{stats['requisicoes']} requisições")
+
+        if site_dir is not None:
+            from dashboard import gerar
+
+            destino = gerar.gerar_site(engine, site_dir)
+            log.info("site estático atualizado em %s", destino)
+            print(f"site estático gerado em {destino}")
+        return SAIDA_OK
+    finally:
+        engine.dispose()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -148,6 +158,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="connection string alternativa (padrão: DATABASE_URL)")
     parser.add_argument("--paginas", type=int, default=config.MAX_PAGINAS, help="teto de páginas")
     parser.add_argument("--dry-run", action="store_true", help="baixa e valida, sem gravar nada")
+    parser.add_argument("--site-dir", type=Path, default=config.SITE_DIR,
+                        help=f"diretório do site estático (padrão: {config.SITE_DIR})")
+    parser.add_argument("--sem-site", action="store_true",
+                        help="não regera o site estático após a coleta")
     parser.add_argument("--log", type=Path, default=None, help="arquivo de log (padrão: só stdout)")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
@@ -155,7 +169,8 @@ def main(argv: list[str] | None = None) -> int:
     configurar_log(args.log, args.verbose)
 
     try:
-        return executar(args.url, args.paginas, args.dry_run)
+        site_dir = None if args.sem_site else args.site_dir
+        return executar(args.url, args.paginas, args.dry_run, site_dir=site_dir)
     except Exception:  # noqa: BLE001 - falha de configuração/conexão aparece no log
         log.exception("erro fatal")
         return SAIDA_ERRO

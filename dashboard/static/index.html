@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cafés em grãos — Casa Santa Luzia</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css?v={{ASSET_V}}">
+<script defer src="chart.umd.min.js"></script>
+<script defer src="app.js?v={{ASSET_V}}"></script>
+</head>
+<body>
+<a class="pular" href="#tabela">Pular para a tabela</a>
+<div class="pagina">
+  <header class="topo">
+    <div>
+      <h1>☕ Cafés em grãos — Casa Santa Luzia</h1>
+      <p class="tagline">Monitor diário de preços e ofertas</p>
+    </div>
+    <p id="status-coleta" class="status" role="status">Carregando dados…</p>
+  </header>
+
+  <noscript>
+    <p class="painel erro">Este painel usa JavaScript local para filtrar produtos e desenhar o gráfico de preços.</p>
+  </noscript>
+
+  <div id="erro-global" class="painel erro" hidden></div>
+
+  <section id="kpis" class="kpis" aria-label="Indicadores do catálogo"></section>
+
+  <section id="visao-geral" class="visao-geral" aria-label="Visão geral do catálogo inteiro" hidden>
+    <div class="visao-topo">
+      <h2>Visão geral</h2>
+      <span class="caption">Resumo do catálogo inteiro (independente dos filtros abaixo)</span>
+    </div>
+    <div id="cards-principais" class="cards-visao"></div>
+    <div id="novidades-faixa" class="novidades-faixa" hidden></div>
+  </section>
+
+  <div id="conteudo-filtrado" class="grade" hidden>
+    <aside aria-label="Filtros da tabela e do gráfico">
+      <details class="filtros" id="filtros-wrap" open>
+        <summary>Filtros <span id="filtros-ativos-badge" class="badge-contador" hidden>0</span></summary>
+        <form id="filtros" autocomplete="off">
+          <div class="campo">
+            <label for="f-busca">Buscar por nome</label>
+            <input id="f-busca" type="search" name="busca" placeholder="ex.: orfeu, zaro, nanolote">
+          </div>
+
+          <fieldset>
+            <legend>Peso</legend>
+            <div id="f-pesos" class="chips"></div>
+          </fieldset>
+
+          <fieldset id="grupo-torra" hidden>
+            <legend>Torra</legend>
+            <div id="f-torras" class="chips"></div>
+          </fieldset>
+
+          <details id="grupo-origem" class="filtro-grupo" hidden>
+            <summary>Origem <span id="origem-resumo" class="caption"></span></summary>
+            <div id="f-origens" class="lista-checks"></div>
+          </details>
+
+          <details id="grupo-marca" class="filtro-grupo">
+            <summary>Marca <span id="marca-resumo" class="caption"></span></summary>
+            <input id="f-marca-busca" type="search" class="busca-interna" placeholder="Filtrar marcas…">
+            <div id="f-marcas" class="lista-checks lista-rolavel"></div>
+          </details>
+
+          <fieldset>
+            <legend>Faixa de preço (R$)</legend>
+            <div class="faixa-linha">
+              <input id="f-preco-min" type="number" name="preco_min" step="any" inputmode="decimal" placeholder="mín">
+              <span aria-hidden="true">–</span>
+              <input id="f-preco-max" type="number" name="preco_max" step="any" inputmode="decimal" placeholder="máx">
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Faixa de R$/kg</legend>
+            <div class="faixa-linha">
+              <input id="f-kg-min" type="number" name="kg_min" step="any" inputmode="decimal" placeholder="mín">
+              <span aria-hidden="true">–</span>
+              <input id="f-kg-max" type="number" name="kg_max" step="any" inputmode="decimal" placeholder="máx">
+            </div>
+            <p class="caption">Produtos sem peso cadastrado continuam visíveis.</p>
+          </fieldset>
+
+          <label class="check-unico">
+            <input id="f-promo" type="checkbox" name="promo" value="1">
+            <span>Somente promoções</span>
+          </label>
+
+          <button type="button" id="limpar-filtros" class="botao-secundario">Limpar filtros</button>
+        </form>
+      </details>
+    </aside>
+
+    <main aria-label="Resultados filtrados">
+      <section id="tabela" class="painel">
+        <div class="painel-topo">
+          <h2>Tabela</h2>
+          <span class="contador" id="tabela-contador"></span>
+          <span class="contador dica-ordem">clique no cabeçalho para ordenar</span>
+        </div>
+        <div id="avisos-faixa"></div>
+        <div class="envolve">
+          <table aria-describedby="tabela-contador">
+            <thead id="tabela-head"></thead>
+            <tbody id="tabela-body"></tbody>
+          </table>
+        </div>
+        <p id="tabela-vazio" class="info" hidden>Nenhum produto no filtro atual.</p>
+        <p id="tabela-coleta" class="caption"></p>
+        <p id="tabela-janela" class="caption"></p>
+      </section>
+
+      <section id="evolucao" class="painel">
+        <div class="painel-topo">
+          <h2>Evolução de preço</h2>
+          <span class="caption">Última coleta de cada dia; o ponto é a média do período.</span>
+        </div>
+        <div id="evolucao-vazio" class="info" hidden></div>
+        <div id="evolucao-ui">
+          <div class="controles">
+            <div class="controle-produto">
+              <label for="e-produto">Produto</label>
+              <div class="produto-seletor">
+                <input id="e-busca" type="search" placeholder="Filtrar lista…">
+                <select id="e-produto" aria-label="Produto para o gráfico de evolução"></select>
+              </div>
+            </div>
+            <div class="controle-grupo">
+              <span class="caption">Agrupamento</span>
+              <div class="segmentado" role="radiogroup" aria-label="Agrupamento">
+                <label><input type="radio" name="granularidade" value="Dia" checked> Dia</label>
+                <label><input type="radio" name="granularidade" value="Semana"> Semana</label>
+                <label><input type="radio" name="granularidade" value="Mês"> Mês</label>
+              </div>
+            </div>
+            <div class="controle-grupo">
+              <span class="caption">Métrica</span>
+              <div class="segmentado" role="radiogroup" aria-label="Métrica">
+                <label><input type="radio" name="metrica" value="pacote" checked> Pacote</label>
+                <label id="opt-metrica-kg"><input type="radio" name="metrica" value="kg"> R$/kg</label>
+              </div>
+            </div>
+          </div>
+          <p id="evolucao-info" class="caption" hidden></p>
+          <div id="chart-wrap" class="chart-wrap">
+            <canvas id="grafico-evolucao" aria-label="Gráfico de evolução de preço"></canvas>
+          </div>
+          <p class="caption">Cafés com menos de duas coletas em dias distintos não aparecem na seleção.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+</body>
+</html>

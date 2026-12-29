@@ -2,114 +2,108 @@
 
 **[Painel ao vivo → coffee-monitor.mogus.fyi](https://coffee-monitor.mogus.fyi/)** — público, sem login.
 
-Monitoramento dos **cafés em grãos** vendidos no site do Casa Santa Luzia:
-coleta diária da listagem, histórico de preços em **SQLite** na VPS e painel
-web **Flask + htmx** somente leitura.
+Monitoramento diário dos **cafés em grãos** vendidos no site do Casa Santa Luzia:
+coleta da listagem em **SQLite** e geração de um **site estático (HTML/CSS/JS + Chart.js)**
+servido diretamente pelo **Caddy** — **0 MB de RAM permanente** para o painel na VPS.
 
 Especificação, modelo de dados e limites de requisição: [`AGENTS.md`](AGENTS.md) (§4–§7).
 
 ## Painel
 
-![Visão geral: KPIs no topo e cards de quedas, altas, piso, promoções e novidades](docs/img/dashboard-visao-geral.png)
-
-![Tabela: filtros na lateral, variação com seta, acima do piso e R$/kg](docs/img/dashboard-tabela.png)
-
-![Evolução: preço do pacote ao longo de várias semanas, com granularidade dia/semana/mês](docs/img/dashboard-evolucao.png)
-
-- **Visão geral** (home): KPIs do catálogo e cinco cards — maiores quedas, maiores altas (ambos na janela de 7 dias), **mais perto do piso histórico**, promoções ativas e novidades; a situação da última coleta fica na barra de status.
-- **Tabela**: filtros por marca, peso, preço, R$/kg, promoção e busca por nome (htmx, sem recarregar a página); colunas de preço atual, **preço de referência (7 dias)**, variação (▲/▼ com cor), **"acima do piso"** e **R$/kg** — este último para comparar embalagens de 250 g com 1 kg sem se enganar.
-- **Evolução de preço**: série de um produto por vez, com granularidade dia/semana/mês e métrica pacote/quilo. O seletor já abre no café de maior movimento, o gráfico marca o **piso histórico** (linha tracejada) e os dias em **promoção** (losango), e só entram cafés com pelo menos duas coletas em dias distintos (o mínimo para plotar).
-- **Somente leitura**: o painel nunca escreve no banco; cada recarga relê o SQLite (sem cache).
+- **Visão geral** (acima dos filtros, catálogo inteiro): KPIs no topo, 4 cards (maiores quedas, maiores altas na janela de 7 dias, mais perto do piso histórico e promoções ativas) e faixa de novidades dos últimos 3 dias.
+- **Tabela instantânea**: filtros client-side por busca de nome (sem acento), peso (ordem numérica), torra, origem, marca (pesquisável e recolhível), preço, R$/kg e promoção; colunas de preço atual, referência (7 dias), variação (▲/▼ com cor), "acima do piso" e R$/kg, com `origem` e `torra` como metadado discreto sob o nome.
+- **Evolução de preço (Chart.js local)**: série diária sob demanda (`historico/<id>.json`), agrupamento dia/semana/mês, métrica pacote ou R$/kg, linha tracejada do **piso histórico**, losangos nos dias em **promoção** e seletor com busca.
+- **URL compartilhável**: filtros, ordenação e café selecionado sincronizados na query string.
 
 ## Arquitetura
 
-Tudo na VPS pessoal; os componentes se comunicam **apenas pelo arquivo SQLite**:
+Tudo na VPS pessoal, com um único timer diário (sem servidor web Python 24/7):
 
 | Componente | Onde roda | Responsabilidade |
 |---|---|---|
-| Scraper | **VPS**, systemd user timer 1x/dia às 8h | Coletar a listagem de `matinais/cafe/cafe-em-graos` e gravar no SQLite. |
-| Banco | **SQLite** (`~/.local/share/coffee-monitor/coffee.db`, na VPS) | Única persistência: `produtos`, `precos`, `coletas`. |
-| Painel | **VPS**, Flask/waitress em `127.0.0.1:8401` | Ler o SQLite e exibir. Somente leitura. |
-| Entrada | túnel **Cloudflare** → Caddy (`127.0.0.1:8080`) | `coffee-monitor.mogus.fyi`; TLS na borda Cloudflare; nenhuma porta aberta na VPS. |
+| Scraper + gerador | **VPS**, systemd user timer 1x/dia às 8h | Coleta `matinais/cafe/cafe-em-graos`, grava no SQLite e gera o build estático atômico em `SITE_DIR`. |
+| Banco | **SQLite** (`~/.local/share/coffee-monitor/coffee.db`) | Fonte única de verdade: `produtos`, `precos`, `coletas`. |
+| Site estático | `~/.local/share/coffee-monitor/site` | `index.html`, `style.css`, `app.js`, `chart.umd.min.js`, `catalogo.json`, `historico/<id>.json`, `health`. |
+| Entrada | túnel **Cloudflare** → **Caddy** (`file_server`) | `coffee-monitor.mogus.fyi`; TLS na borda Cloudflare; zero daemon Python em execução. |
 
 ## Rodando localmente
 
-**Setup** — Python 3.12+ e um `.venv`:
+**Setup** — Python 3.12+ e [`uv`](https://docs.astral.sh/uv/):
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-dev.txt
-cp .env.example .env      # ajuste DATABASE_URL (SQLite local) e CAFE_CONTATO
+uv sync --frozen
+cp .env.example .env      # ajuste DATABASE_URL e CAFE_CONTATO
 ```
 
-**Testes** — a suíte roda offline, em SQLite temporário por teste, contra o HTML real de `tests/fixtures/`:
+**Testes** — suíte offline em SQLite temporário por teste, contra as páginas reais de `tests/fixtures/`:
 
 ```bash
-.venv/bin/pytest                                                 # offline (padrão)
-CAFE_LIVE=1 .venv/bin/pytest -k ao_vivo                          # contra o site ao vivo
+uv run --frozen pytest                                  # offline (padrão)
+CAFE_LIVE=1 uv run --frozen pytest -k ao_vivo           # contra o site ao vivo
 ```
 
-**Coleta:**
+**Coleta e build estático:**
 
 ```bash
-.venv/bin/python scripts/validar_parser.py             # diagnóstico do parser
-.venv/bin/python -m scrapers.santa_luzia --dry-run     # baixa e valida
-.venv/bin/python -m scrapers.santa_luzia               # coleta e grava no banco do DATABASE_URL
+uv run --frozen python scripts/validar_parser.py                  # diagnóstico ao vivo, sem gravar
+uv run --frozen python -m scrapers.santa_luzia --dry-run          # baixa e valida
+uv run --frozen python -m scrapers.santa_luzia                    # coleta, grava e gera o site
+uv run --frozen python -m dashboard.gerar --site-dir /tmp/site    # só regera o site a partir do banco
 ```
 
-**Painel** (abre em <http://127.0.0.1:8401>):
+**Prévia local:**
 
 ```bash
-.venv/bin/python -m dashboard.app
+python3 -m http.server 8401 --bind 127.0.0.1 --directory /tmp/site
 ```
 
 ## Configuração
 
 | Chave | Onde é lida | Onde fica |
 |---|---|---|
-| `DATABASE_URL` | `os.environ` (`scrapers/base.py`) | `.env` local; na VPS, `~/.config/coffee-monitor/env` (0600, via `EnvironmentFile`) |
+| `DATABASE_URL` | `os.environ` (`scrapers/base.py`) | `.env` local; na VPS, `~/.config/coffee-monitor/env` (0600) |
 | `CAFE_CONTATO` | `os.environ` | idem; entra no `User-Agent` para identificação |
+| `SITE_DIR` | `os.environ` (`scrapers/config.py`) | opcional; padrão `~/.local/share/coffee-monitor/site` |
 
-`.env` está no `.gitignore`; só o `.example` vai para o Git. Nenhuma credencial
-é versionada.
+`.env` está no `.gitignore`; só o `.env.example` vai para o Git.
 
 ## Estrutura
 
-```
+```text
 scrapers/
   base.py           conexão com o banco (única fonte de DATABASE_URL; PRAGMAs SQLite)
-  config.py         URL da listagem, limites de requisição
+  config.py         URL da listagem, SITE_DIR, limites de requisição
   fetch.py          cliente HTTPX + robots.txt + delay + backoff 429/5xx + teto
-  extractors.py     parsing da listagem (cards + cache Apollo: título, preço, promoção, marca, origem, torra, processo)
+  extractors.py     parsing do cache Apollo __STATE__ (24 produtos/página)
   models.py         SQLAlchemy: produtos, precos, coletas
   persistencia.py   guarda de sanidade + upsert + auditoria
-  santa_luzia.py    entry point: coleta e grava
+  santa_luzia.py    entry point: coleta, grava e regera o site estático
 dashboard/
-  app.py            painel Flask (rotas + fragmentos htmx)
-  dados.py          consultas de leitura (variação via LAG em CTE)
-  templates/        base/index/_tabela/_evolucao/aviso
-  static/           htmx.min.js (plotly.js vem do pacote instalado, por rota)
+  dados.py          consultas de leitura (Python puro + SQLAlchemy, sem pandas)
+  gerar.py          gerador atômico do site estático (JSONs + assets)
+  static/           index.html, style.css, app.js, chart.umd.min.js, favicon.svg
 scripts/
   validar_parser.py diagnóstico ao vivo, sem gravar
-tests/              suíte offline; fixtures/ = 8 páginas reais (7 com produtos + a vazia)
-docs/               revisão do dashboard, plano de melhorias e pendências
+tests/              suíte offline; fixtures/ = 8 páginas reais (7 com produtos + vazia)
 .github/workflows/
-  testes.yml        pytest (SQLite, sem service container)
+  testes.yml        uv lock --check + pytest (SQLite)
 ```
 
 ## Operação (VPS)
 
-- **Coleta diária** às 8h (horário de Brasília) via `coffee-monitor-coleta.timer`
-  (user systemd). A unit `oneshot` não sobrepõe execuções. Manual:
-  `systemctl --user start coffee-monitor-coleta.service`; log:
-  `journalctl --user -u coffee-monitor-coleta`.
-- **Painel**: `systemctl --user status coffee-monitor-web`; log:
-  `journalctl --user -u coffee-monitor-web`. Health: `curl http://127.0.0.1:8401/health`.
-- **Proxy/túnel**: Caddy roteia por Host header em `127.0.0.1:8080`; a entrada é o
-  túnel `cloudflared` (`coffee-monitor.mogus.fyi → http://127.0.0.1:8080`).
-  Nenhuma porta nova no firewall.
-- **Guarda de sanidade**: antes de gravar, aborta sem snapshot se vierem menos de 5
-  produtos, se houver queda acima de 50% em relação à coleta anterior ou se mais de 10%
-  dos cards vierem sem preço — uma mudança de layout não envenena o histórico.
-- **Códigos de saída** de `scrapers.santa_luzia`: `0` coleta ok, `1` erro (inclui
-  `DATABASE_URL` ausente), `2` abortada pela guarda de sanidade ou pela rede.
+- **Coleta + build** às 8h (horário de Brasília) via `coffee-monitor-coleta.timer` (user systemd `oneshot`, sem sobreposição). Manual: `systemctl --user start coffee-monitor-coleta.service`; log: `journalctl --user -u coffee-monitor-coleta`.
+- **Caddy** (trecho para servir o diretório estático):
+
+  ```caddyfile
+  coffee-monitor.mogus.fyi {
+      root * /home/moc/.local/share/coffee-monitor/site
+      encode gzip zstd
+      file_server
+      handle /health {
+          respond "ok" 200
+      }
+  }
+  ```
+
+- **Guarda de sanidade**: aborta sem gravar e sem regerar o site se vierem menos de 5 produtos, queda acima de 50% vs. coleta anterior ou mais de 10% sem preço.
+- **Códigos de saída** de `scrapers.santa_luzia`: `0` ok, `1` erro, `2` abortada pela guarda ou pela rede.

@@ -125,13 +125,20 @@ def test_metadados_do_catalogo_cobrem_quase_tudo(cards):
 
 
 def test_torra_estruturada_vem_do_catalogo(cards):
-    metadados = {}
+    estruturada = set()
     for n in range(1, 8):
-        metadados.update(ex.extrair_metadados(ler_fixture(f"listagem_p{n}.html.gz")))
-    estruturada = [
-        u for u in cards if (metadados.get(ex._caminho(u)) or {}).get("torra")
-    ]
-    assert len(estruturada) == 89
+        for bloco in ex.ESTADO_RE.findall(ler_fixture(f"listagem_p{n}.html.gz")):
+            estado = json.loads(bloco)
+            for chave, produto in estado.items():
+                if (
+                    chave.lstrip("$").startswith("Product:")
+                    and isinstance(produto, dict)
+                    and produto.get("link")
+                ):
+                    meta = ex._metadados_produto(estado, produto)
+                    if meta["torra"]:
+                        estruturada.add(ex.url_canonica(produto["link"]))
+    assert len(estruturada & set(cards)) == 89
 
 
 def test_torra_do_catalogo_substitui_a_do_titulo(cards):
@@ -155,14 +162,10 @@ def test_origem_composta_multiplos_valores(cards):
 
 
 def test_card_sem_origem_no_catalogo(cards):
-    # Zaro "Reserva Especial" é o único dos 51 sem a especificação Origem
+    # Zaro "Reserva Especial" não tem a especificação Origem
     sem = cards["https://www.santaluzia.com.br/cafe-em-graos-torra-clara-reserva-suave-zaro-cafe-250g-3119483/p"]
     assert sem["origem"] is None
     assert sem["marca"] == "Zaro Café"
-
-
-def test_extrair_metadados_de_html_sem_bloco():
-    assert ex.extrair_metadados("<html><body>sem cache</body></html>") == {}
 
 
 @pytest.mark.parametrize("chave", ["Product:p1", "$Product:p1"])

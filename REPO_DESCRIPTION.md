@@ -1,1 +1,1 @@
-Daily scraper of Casa Santa Luzia ground coffee prices into SQLite, plus a read-only Flask + htmx dashboard with price history.
+Daily scraper of Casa Santa Luzia whole bean coffee prices into SQLite, generating a static Chart.js dashboard served by Caddy.
