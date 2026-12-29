@@ -1,17 +1,11 @@
 [project]
 name = "coffee-monitor-live"
 version = "0.1.0"
-description = "Scraper e painel web de preços de cafés (VPS com SQLite)"
+description = "Scraper de cafés em grãos (Casa Santa Luzia) e gerador de site estático com Chart.js"
 requires-python = ">=3.12"
 dependencies = [
-    "beautifulsoup4==4.15.0",
-    "flask==3.1.3",
     "httpx==0.29.0",
-    "lxml==6.2.1",
-    "pandas==3.1.2",
-    "plotly==7.3.0",
     "SQLAlchemy==2.1.4",
-    "waitress==3.0.2",
 ]
 
 [dependency-groups]

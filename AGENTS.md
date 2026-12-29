@@ -18,23 +18,24 @@ Construir e manter um sistema de monitoramento de preços e modelos de **cafés 
 
 ## 2. Stack Tecnológica
 
-Tudo roda numa única VPS, com os componentes acoplados **apenas pelo banco
-SQLite** (§6). Dependências e versões: `requirements.txt` / `requirements-dev.txt`.
+Tudo numa única VPS, com o banco SQLite como fonte de verdade e o painel
+publicado como **site estático** pelo Caddy (§3). Dependências e versões:
+`pyproject.toml` / `uv.lock` (gerenciados por `uv`).
 
-- Scraper: **Python 3.12**, **HTTPX**, **BeautifulSoup4 + lxml**, agendado por **systemd user timer na VPS** (8h), sem estado local além do banco.
-- Persistência: **SQLite** (`~/.local/share/coffee-monitor/coffee.db`), **SQLAlchemy 2.x** sobre o `sqlite3` da stdlib. Concorrência por PRAGMA `journal_mode=WAL` + `busy_timeout` (`scrapers/base.py`). `DATABASE_URL` é segredo, nunca no código (§7.5).
-- Dashboard: **Flask + waitress + htmx + Plotly** em `127.0.0.1:8401`, público, sem login, **somente leitura**, sem cache (cada request relê o banco). Entrada externa: túnel **Cloudflare** → **Caddy** em `127.0.0.1:8080` (TLS na borda; nenhuma porta aberta na VPS).
-- Sem psycopg, sem Postgres no repo: a migração do histórico Neon→SQLite foi executada em 30/11/2026 e a fonte apagada (o script vive no Git, não mais no working tree). Sem Streamlit, sem Airflow, sem APScheduler, sem Playwright.
-- Testes offline em SQLite (arquivo temporário por teste); o CI (`testes.yml`) roda a mesma suíte.
+- Scraper e gerador: **Python 3.12**, **HTTPX** e **SQLAlchemy 2.x** (sobre o `sqlite3` da stdlib), agendados por **systemd user timer na VPS** (8h). Sem `pandas`, `plotly`, `flask`, `waitress`, `beautifulsoup4` ou `lxml`.
+- Persistência: **SQLite** (`~/.local/share/coffee-monitor/coffee.db`). PRAGMAs `journal_mode=WAL` + `busy_timeout` (`scrapers/base.py`). `DATABASE_URL` é segredo, nunca no código (§7.5).
+- Painel: **HTML/CSS/JS estático + Chart.js 4.x local** gerado em `~/.local/share/coffee-monitor/site` (`SITE_DIR`) ao fim de cada coleta ok (ou via `python -m dashboard.gerar`) e servido pelo **Caddy** (`file_server`). Entrada externa: túnel **Cloudflare** → **Caddy** (TLS na borda; nenhuma porta aberta na VPS; 0 MB de RAM Python em runtime).
+- Sem psycopg, sem Postgres, sem Streamlit, sem Airflow, sem APScheduler, sem Playwright, sem build Node/npm.
+- Testes offline em SQLite (arquivo temporário por teste); o CI (`testes.yml`) roda `uv lock --check` e a mesma suíte.
 
 ---
 
 ## 3. Arquitetura do Sistema
 
-O scraper (timer) **escreve** no SQLite; o painel Flask **lê**. Nada mais
-persiste. Os dois processos compartilham o arquivo — daí os PRAGMAs do §2.
-Entrada externa: Cloudflare → túnel `cloudflared` → Caddy (roteia por Host
-header) → painel. Diagrama e responsabilidades: `README.md` §Arquitetura.
+O scraper (timer) **escreve** no SQLite e, se a coleta passar na guarda de
+sanidade, gera de forma atômica o site estático em `SITE_DIR` (staging +
+rename, permissões `0755`/`0644`). O Caddy serve direto do disco — nenhum
+processo Python fica residente na memória. Diagrama e Caddyfile: `README.md`.
 
 - Exclusão mútua entre execuções: a unit `oneshot` não inicia uma segunda
   instância enquanto a anterior roda (§7.3) — não há lock em arquivo.
@@ -153,19 +154,20 @@ Coleta **1x/dia às 8h** de Brasília: `coffee-monitor-coleta.timer`
 
 - **Não sobreposição:** a unit `oneshot` não inicia uma segunda instância
   enquanto a anterior roda — substitui o `concurrency` do workflow antigo.
-- **Segredos:** `EnvironmentFile=%h/.config/coffee-monitor/env` (0600) nas
-  units de coleta e painel (`DATABASE_URL`, `CAFE_CONTATO`).
+- **Segredos:** `EnvironmentFile=%h/.config/coffee-monitor/env` (0600) na
+  unit de coleta (`DATABASE_URL`, `CAFE_CONTATO`, opcional `SITE_DIR`).
+- Não existe mais serviço web Python (`coffee-monitor-web.service`): o Caddy serve `SITE_DIR` diretamente.
 - Log: `journalctl --user -u coffee-monitor-coleta`.
 
-### 7.4 Dashboard
+### 7.4 Dashboard (site estático)
 
 - **Somente leitura** por política; `tests/test_dashboard_dados.py::test_dashboard_nao_escreve` varre `dashboard/dados.py` por comandos de escrita.
-- **Sem cache de consulta**: cada request relê o SQLite (local, ~34 ms medidos). Os filtros vivem na query string; `/tabela` e `/evolucao` são fragmentos htmx endereçáveis, e a página completa funciona sem JavaScript.
-- KPIs e cards da home olham o **catálogo inteiro**; os filtros laterais atingem **apenas Tabela e Evolução**.
-- "Novidade" = **primeira aparição** (`MIN(precos.data_coleta)`), nunca `produtos.criado_em` (numa migração todos nascem no mesmo dia).
-- Produto **sem peso continua visível** (R$/kg em branco): valor desconhecido nunca é "fora da faixa". `dados.formatar_peso` é o único formatador de peso (evita `nang`).
-- Evolução: **um produto por vez**, rótulo único via `dados.opcoes_produto` (há homônimos), histórico pelo `produto_id`, **última coleta de cada dia** (`dados.ultima_por_dia`), agregação pela média (`dados.agregar_periodo`). O seletor **pré-seleciona o café de maior |variação|** (a seção não nasce vazia) e o gráfico marca o **piso histórico** e os **dias em promoção**.
-- Layout, filtros e colunas: `README.md` §Painel e `dashboard/app.py`.
+- **Publicação atômica**: `dashboard/gerar.py` gera `catalogo.json`, `historico/<id>.json`, `health` e assets com hash de cache-busting em diretório staging (`0755`/`0644`) e troca por rename.
+- KPIs e cards da **Visão geral** ficam acima dos filtros e olham o **catálogo inteiro**; os filtros laterais atingem **apenas Tabela e Evolução**.
+- "Novidade" = **primeira aparição** (`MIN(precos.data_coleta)`), nunca `produtos.criado_em`.
+- Produto **sem peso continua visível** (R$/kg em branco): valor desconhecido nunca é "fora da faixa". `dados.formatar_peso` é o único formatador de peso.
+- Evolução (Chart.js local): **um produto por vez**, rótulo único via `dados.opcoes_produto` (há homônimos), histórico diário carregado sob demanda de `historico/<id>.json`, última coleta de cada dia BRT (`dados.ultima_por_dia`), pré-seleciona o café de maior |variação|, marca **piso histórico** e **dias em promoção**.
+- Filtros e URL compartilhável: `dashboard/static/app.js` sincroniza tudo via `URLSearchParams` + `history.replaceState`.
 
 ### 7.5 Regras de Segurança (obrigatórias)
 
@@ -186,20 +188,19 @@ Testes, coleta, diagnóstico e dashboard: `README.md` (§Rodando localmente, §O
 ## 9. Considerações e Riscos
 
 - **Mudanças de layout:** seletores CSS podem quebrar. Ao notar falha, rodar `.venv/bin/pytest` (regressão contra HTML real) e `.venv/bin/python scripts/validar_parser.py`.
-- **Como testar se o painel responde:** `curl http://127.0.0.1:8401/health` → `ok` (loopback, direto no waitress); público: `curl -s https://coffee-monitor.mogus.fyi/health` → `ok` (túnel + Caddy). O Caddy responde `404` sem o Host header correto — é o roteamento por hostname, não falha.
+- **Como testar se o painel responde:** `curl -s https://coffee-monitor.mogus.fyi/health` → `ok` (Caddy `file_server`) e conferir `catalogo.json` / `index.html` em `SITE_DIR`.
 - **Como testar a coleta:** última linha de `coletas` (`status`, `itens_gravados`) e `journalctl --user -u coffee-monitor-coleta`.
-- **Concorrência SQLite:** painel (leituras) e timer (escrita) no mesmo arquivo só é seguro com WAL + `busy_timeout` — os PRAGMAs vivem em `scrapers/base.py::criar_engine`; não removê-los.
+- **Concorrência SQLite:** apenas o timer abre o arquivo em escrita; WAL + `busy_timeout` permanecem em `scrapers/base.py::criar_engine` para segurança em execuções manuais simultâneas ao `dashboard.gerar`.
 
 ---
 
 ## 10. Estado do projeto
 
-Em operação desde novembro/2026 numa única VPS com SQLite (coleta diária via `coffee-monitor-coleta.timer` às 8h BRT e painel Flask em `https://coffee-monitor.mogus.fyi/` via túnel Cloudflare → Caddy → waitress `127.0.0.1:8401`). Neon e Streamlit foram desativados em 30/11/2026 (sem rollback externo; o arquivo SQLite na VPS é a única cópia, decisão vigente do dono).
+Em migração para **site estático + Chart.js servido pelo Caddy** (reestruturação da VPS, dez/2026): zero daemon Python em execução, 2 dependências de runtime (`httpx`, `SQLAlchemy`) e build atômico após cada coleta diária às 8h BRT. Neon e Streamlit foram desativados em 30/11/2026 (o arquivo SQLite na VPS é a única cópia, decisão vigente do dono).
 
 Em aberto:
 
-- [ ] Acompanhar as primeiras execuções do timer (`journalctl --user -u coffee-monitor-coleta`) e a tabela `coletas` para confirmar a estabilidade da coleta diária na VPS.
-- [ ] Triar os itens de melhoria em `docs/plano-melhorias-dashboard-outubro-2026.md`.
+- [ ] Validar a primeira execução do timer e o `file_server` do Caddy na VPS nova após o merge.
 
 ---
 

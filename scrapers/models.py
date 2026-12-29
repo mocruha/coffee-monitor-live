@@ -3,7 +3,7 @@
 Diferenças em relação ao schema original do AGENTS.md (§6), aprovadas na revisão:
 - `produtos.ativo` + `produtos.ultima_visao`: produto que sai da listagem fica
   inativo, sai da tabela principal e mantém todo o histórico de preços.
-- `produtos.origem`: vem do cache Apollo da listagem (`extractors.extrair_metadados`);
+- `produtos.origem`: vem do cache Apollo da listagem (`extractors.extrair_cards`);
   coluna nova em 12/2026, adicionada ao banco existente por `criar_schema`.
 - `coletas`: uma linha por execução, para auditar falhas e coletas vazias.
 - Datas em UTC (texto naive-UTC no SQLite; lidas de volta com `utc=True`).

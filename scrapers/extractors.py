@@ -142,13 +142,6 @@ def _texto_lista(valor) -> str | None:
     return str(valor).strip() or None
 
 
-def _caminho(url: str | None) -> str | None:
-    """Caminho do produto sem query — a URL canônica do card pode levar `skuId`."""
-    if not url:
-        return None
-    return urlsplit(urljoin(config.BASE_URL, url)).path.rstrip("/")
-
-
 def _metadados_produto(estado: dict, produto: dict) -> dict:
     """Extrai marca, origem e torra estruturada de um objeto `Product` do `__STATE__`."""
     campos: dict[str, list] = {}
@@ -160,32 +153,6 @@ def _metadados_produto(estado: dict, produto: dict) -> dict:
         "origem": _texto_lista(campos.get("Origem")),
         "torra": torra.lower() if torra else None,
     }
-
-
-def extrair_metadados(html: str) -> dict[str, dict]:
-    """Marca, origem e torra do cache Apollo embutido na própria listagem.
-
-    A VTEX IO server-rendered acompanha cada página de um bloco JSON
-    (`data-varname="__STATE__"`) com o produto inteiro — `brand`,
-    `specificationGroups` —, então esses campos não dependem do título nem de
-    página de detalhe (AGENTS.md §4.1 e §4.2). Chave: caminho do produto.
-
-    Sem bloco (página vazia, layout mudado) devolve dict vazio.
-    """
-    indice: dict[str, dict] = {}
-    for bloco in ESTADO_RE.findall(html):
-        try:
-            estado = json.loads(bloco)
-        except ValueError:
-            log.warning("bloco __STATE__ da listagem não é JSON válido")
-            continue
-        for chave, produto in estado.items():
-            if not chave.lstrip("$").startswith("Product:") or not isinstance(produto, dict):
-                continue
-            if not produto.get("link"):
-                continue
-            indice[_caminho(url_canonica(produto["link"]))] = _metadados_produto(estado, produto)
-    return indice
 
 
 def url_canonica(href: str | None, base: str = config.BASE_URL) -> str | None:
